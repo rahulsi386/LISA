@@ -30,8 +30,8 @@ class CandidateChecks(unittest.TestCase):
         scripts, resources, cls.candidate = (work / name for name in ("scripts", "resources", "candidate"))
         for folder in (scripts, resources, cls.candidate):
             folder.mkdir()
-        for name in ("layout_engine.py", "source_artifacts.py"):
-            shutil.copyfile(SOURCE / "scripts" / name, scripts / name)
+        for name in ("layout_engine.py", "mini_graph.py", "source_artifacts.py"):
+            shutil.copyfile(DESIGNER / "scripts" / name, scripts / name)
         companion = scripts / "design-renderer.cjs"
         companion.write_bytes(build_renderer(SOURCE))
         cls.model = json.loads((SOURCE / "resources" / "design-model.example.json").read_bytes())

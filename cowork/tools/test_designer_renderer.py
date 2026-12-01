@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
 from dev.designer_renderer.bundle import build_renderer
+from designer_package import DESIGNER
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -43,8 +44,8 @@ class RendererTests(unittest.TestCase):
         resources.mkdir()
         cls.renderer = scripts / "design-renderer.cjs"
         cls.renderer.write_bytes(build_renderer(SOURCE))
-        for name in ("source_artifacts.py", "layout_engine.py"):
-            shutil.copyfile(SOURCE / "scripts" / name, scripts / name)
+        for name in ("source_artifacts.py", "layout_engine.py", "mini_graph.py"):
+            shutil.copyfile(DESIGNER / "scripts" / name, scripts / name)
         cls.template = cls.root / "validated sources"
         cls.template.mkdir()
         model = json.loads((SOURCE / "resources" / "design-model.example.json").read_bytes())

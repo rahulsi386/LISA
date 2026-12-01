@@ -1,12 +1,14 @@
 import hashlib
 import io
 import json
+import os
 import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import venv
 import zipfile
 from pathlib import Path
 
@@ -253,6 +255,11 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 
     def check_designer_handoff(self, skills, config, classification):
         runner = skills / "lisa-solution-designer/scripts/solution_designer.py"
+        # Node launches the router as a child: use a clean interpreter for both processes.
+        builder = venv.EnvBuilder(with_pip=False)
+        env_dir = config.parent.parent / "stdlib-only"
+        builder.create(env_dir)
+        python = builder.ensure_directories(env_dir).env_exec_cmd
         script = """
 import runpy, sys
 from pathlib import Path
@@ -265,8 +272,9 @@ sys.path.insert(0, str(Path(sys.argv[0]).parent))
 runpy.run_path(sys.argv[0], run_name='__main__')
 """
         def design(expected=0):
-            proc = subprocess.run([sys.executable, "-B", "-c", script, str(runner), "--config", str(config)],
-                                  cwd=config.parent, capture_output=True, timeout=300)
+            proc = subprocess.run([python, "-B", "-c", script, str(runner), "--config", str(config)],
+                                  cwd=config.parent, env={**os.environ, "PYTHONPATH": "", "PYTHONNOUSERSITE": "1"},
+                                  capture_output=True, timeout=300)
             self.assertEqual(proc.returncode, expected, proc.stderr or proc.stdout)
             return json.loads(proc.stderr if expected else proc.stdout)
         result = design()

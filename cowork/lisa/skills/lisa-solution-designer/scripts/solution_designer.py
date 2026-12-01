@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import importlib.metadata
 import json
 import math
 import os
@@ -102,7 +101,7 @@ def generate(config):
     artwork = [{k: v for k, v in i.items() if k != "file"} for i in resolved["icons"] if i["key"] in used]
     runtime = {p.name: sha(p.read_bytes()) for directory in (SCRIPTS, RESOURCES)
                for p in directory.iterdir() if p.is_file()}
-    runtime["networkx"] = importlib.metadata.version("networkx")
+    runtime["router"] = "mini_graph-1"
     runtime["node"] = subprocess.check_output(["node", "--version"], text=True).strip()
     key = sha(dump([manifest, model, artwork, runtime, "B"]))
     names = {f"{p}_{slug}.{ext}" for p in ("BA", "SA", "SD") for ext in ("svg", "mmd")}
@@ -194,7 +193,6 @@ if __name__ == "__main__":
     parser.add_argument("--config", type=Path, required=True)
     try:
         print(json.dumps(generate(parser.parse_args().config), indent=2))
-    except (DesignerError, LisaConfigError, OSError, ValueError, KeyError, TypeError,
-            importlib.metadata.PackageNotFoundError, subprocess.SubprocessError) as exc:
+    except (DesignerError, LisaConfigError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print(json.dumps({"status": "failed", "error": str(exc)}), file=sys.stderr)
         sys.exit(2)

@@ -7,5 +7,4 @@ licence accompany the skill; neither grants rights to all Microsoft artwork.
 Layout measurements are derived from Inter (SIL Open Font License; see
 Inter-LICENSE.txt). Diagrams use the viewer's sans-serif font. No font files
 are shipped or downloaded.
-NetworkX is a host dependency (BSD-3-Clause); it is not redistributed here.
 The bundled Ajv validator retains its embedded dependency notices.

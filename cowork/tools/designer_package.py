@@ -47,7 +47,7 @@ def generated_files():
     files = {
         **{f"scripts/{f}": CLASSIFIER / "scripts" / f for f in
            ("design_validation.py", "design-validator.cjs", "lisa_path_resolver.py")},
-        **{f"scripts/{f}": SOURCE / "scripts" / f for f in ("layout_engine.py", "source_artifacts.py")},
+        "scripts/source_artifacts.py": SOURCE / "scripts/source_artifacts.py",
         "resources/reference-manifest.json": SOURCE / "resources/reference-manifest.json",
         "notices/Inter-LICENSE.txt": SOURCE / "renderer/fonts/LICENSE.txt",
         **{f"notices/{f}": SOURCE / "resources/icons/licenses" / f for f in

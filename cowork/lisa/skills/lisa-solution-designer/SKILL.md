@@ -8,7 +8,7 @@ description: Create editable business, engineering and sequence diagrams and an 
 Use the attached project's `lisa-config.json`. Do not read requirements, choose a
 classification by timestamp, send project content to a renderer, or install software.
 Run `python scripts/solution_designer.py --config "<attached-project>/lisa-config.json"`
-from this skill. Python with NetworkX and Node.js are required; npm, PowerShell,
+from this skill. Python and Node.js are required; NetworkX, npm, PowerShell,
 native resvg, Playwright and an online editor are not.
 
 The runner verifies the classification manifest and artifacts. It resolves only the

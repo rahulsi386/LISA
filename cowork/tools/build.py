@@ -72,7 +72,7 @@ def companion_paths(skill):
     if skill == "solution-designer":
         return {
             "SKILL.md", "scripts/solution_designer.py", "scripts/designer_model.py",
-            "scripts/designer_icons.py", "scripts/designer_checks.py", "scripts/layout_engine.py",
+            "scripts/designer_icons.py", "scripts/designer_checks.py", "scripts/layout_engine.py", "scripts/mini_graph.py",
             "scripts/source_artifacts.py", "scripts/design-renderer.cjs", "scripts/lisa_path_resolver.py",
             "scripts/design_validation.py", "scripts/design-validator.cjs", "resources/icon-lock.json",
             "resources/reference-manifest.json", "resources/schemas.json",

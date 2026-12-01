@@ -1,6 +1,6 @@
 # Lisa for Copilot Cowork
 
-Version **0.3.1** includes [Solution Designer](lisa/skills/lisa-solution-designer/SKILL.md), Requirement Analyzer and Complexity Classifier. The three skills turn an attached OneDrive project into a validated classification, editable architecture diagrams, and an offline review. Diagrams use a local sans-serif font; no font files are packaged or downloaded. Microsoft Learn remains the only connector. The plugin does not deploy solutions or publish to a tenant. See [how Lisa handles project data](PRIVACY.md).
+Version **0.3.2** includes [Solution Designer](lisa/skills/lisa-solution-designer/SKILL.md), Requirement Analyzer and Complexity Classifier. The three skills turn an attached OneDrive project into a validated classification, editable architecture diagrams, and an offline review. Diagrams use a local sans-serif font; no font files are packaged or downloaded. Microsoft Learn remains the only connector. The plugin does not deploy solutions or publish to a tenant. See [how Lisa handles project data](PRIVACY.md).
 
 ## Upload Lisa to Cowork
 
@@ -12,7 +12,7 @@ Version **0.3.1** includes [Solution Designer](lisa/skills/lisa-solution-designe
 
 Microsoft Learn: [Upload your own plugin package](https://learn.microsoft.com/copilot/cowork/cowork-plugins#upload-your-own-plugin-package) · [Upload plugins in the admin center](https://learn.microsoft.com/microsoft-agent-365/admin/manage-plugins-skills-mcp-servers#upload-plugins-or-skills).
 
-All three skill runners need Python and Node.js 20+ (`node` on the execution host's `PATH`); Designer also requires NetworkX. Ajv is included in the ZIP: schema validation runs locally without npm, a network connection, or Python's `jsonschema` package. If Node is unavailable, the skills stop rather than publishing an unvalidated result.
+All three skill runners need Python and Node.js 20+ (`node` on the execution host's `PATH`). Designer routes connectors with a bundled A* search using only the Python standard library; NetworkX is not required. Ajv is included in the ZIP: schema validation runs locally without npm, a network connection, or Python's `jsonschema` package. If Node is unavailable, the skills stop rather than publishing an unvalidated result.
 
 ## Try it with a OneDrive project
 
@@ -48,7 +48,7 @@ Microsoft Learn: [Use projects in Copilot Cowork](https://learn.microsoft.com/co
 
 Edit a skill under `lisa/skills/lisa-<name>/`. Keep each skill self-contained and keep shared helpers consistent across consumers. Do not put tests, build tools, caches or notes in `lisa/`. Adding a companion requires updating the builder's allowed paths; each skill is limited to 20 companions.
 
-From the **repository root**, install the build/test dependencies (`python -m pip install Pillow jsonschema networkx`) and put Node.js 20+ on `PATH`. Run:
+From the **repository root**, install the build/test dependencies (`python -m pip install Pillow jsonschema`) and put Node.js 20+ on `PATH`. Run:
 
 ```sh
 python -B cowork/tools/build.py

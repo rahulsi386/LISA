@@ -1,4 +1,4 @@
-"""Deterministic rectilinear routing over a NetworkX visibility grid."""
+"""Deterministic rectilinear routing over an orthogonal visibility grid."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from functools import lru_cache
 from dataclasses import dataclass
 from pathlib import Path
 
-import networkx as nx
+from mini_graph import Graph, NoPath, astar_path
 
 
-ENGINE = "Python NetworkX rectilinear"
+ENGINE = "Python A* rectilinear"
 SIDES = {"east": "east", "right": "east", "west": "west", "left": "west",
          "north": "north", "top": "north", "south": "south", "bottom": "south"}
 Point = tuple[float, float]
@@ -183,7 +183,7 @@ class Router:
         self.obstacles += [box.inflate(self.padding) for box in self.exclusions
                            if not any(node.contains(box) for node in self.nodes.values())]
         self.graph = self.visibility_graph()
-        self.weight = "weight"
+        self.weight = lambda first, last, base: base
 
     def port(self, edge: dict, endpoint: str, side: str) -> tuple[Point, Point, int]:
         box = self.nodes[edge[endpoint + "Id"]]
@@ -200,7 +200,7 @@ class Router:
         stub = (point[0], coordinate + (self.padding if side == "south" else -self.padding))
         return point, stub, 1
 
-    def visibility_graph(self) -> nx.Graph:
+    def visibility_graph(self) -> Graph:
         coordinates_x = {8.0, self.width - 8}
         coordinates_y = {8.0, self.height - 8}
         for box in self.obstacles:
@@ -219,7 +219,7 @@ class Router:
         vertical = sorted(value for value in coordinates_y if 0 <= value <= self.height)
         if len(horizontal) * len(vertical) > 250_000:
             raise ValueError("Routing grid exceeds the 250000-intersection safety limit.")
-        graph = nx.Graph()
+        graph = Graph()
         for coordinate_y in vertical:
             for coordinate_x in horizontal:
                 point = (coordinate_x, coordinate_y)
@@ -243,7 +243,7 @@ class Router:
     def route(self, edge: dict, source_side: str, target_side: str) -> list[Point]:
         source, start, source_axis = self.port(edge, "source", source_side)
         target, end, target_axis = self.port(edge, "target", target_side)
-        path = nx.astar_path(
+        path = astar_path(
             self.graph, (start, source_axis), (end, target_axis),
             heuristic=lambda first, last: length([first[0], last[0]]), weight=self.weight,
         )
@@ -292,7 +292,7 @@ class Router:
                     choices.append((route_metrics(routes + [candidate])["cost"], candidate))
                     if len(choices) >= 5:
                         break
-                except (nx.NetworkXNoPath, nx.NodeNotFound, ValueError):
+                except (NoPath, ValueError):
                     continue
             if not choices:
                 raise ValueError(f"No collision-free route for edge '{edge['id']}'.")
@@ -324,7 +324,7 @@ class Router:
                                 changed = True
                                 break
                             routes[index] = original
-                    except (nx.NetworkXNoPath, nx.NodeNotFound, ValueError):
+                    except (NoPath, ValueError):
                         continue
             if not changed:
                 break
@@ -351,7 +351,7 @@ class Router:
                     if len(candidate) < len(issues):
                         issues = candidate
                         break
-                except (nx.NetworkXNoPath, nx.NodeNotFound, ValueError):
+                except (NoPath, ValueError):
                     pass
                 route["points"] = original
                 self.place_labels(routes)
@@ -366,8 +366,7 @@ class Router:
             segments.extend(zip(points, points[1:]))
 
         @lru_cache(maxsize=300_000)
-        def cost(first, last):
-            base = self.graph[first][last]["weight"]
+        def cost(first, last, base):
             if first[0] == last[0]:
                 return base
             for start, end in segments:
@@ -381,7 +380,7 @@ class Router:
                 base += cross * 450 + overlap * 4 + opposed * 20
             return base
 
-        self.weight = lambda first, last, attributes: cost(first, last)
+        self.weight = cost
 
     def place_labels(self, routes: list[dict]) -> list[str]:
         occupied: list[Box] = []
@@ -444,7 +443,7 @@ def main() -> int:
     try:
         result = Router(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))).solve()
         status = 3 if result["issues"] else 0
-    except (ValueError, KeyError, TypeError, OSError, nx.NetworkXException) as error:
+    except (ValueError, KeyError, TypeError, OSError, NoPath) as error:
         result = {"engine": ENGINE, "routes": [], "issues": [str(error)]}
         print(error, file=sys.stderr)
         status = 2
