@@ -1,7 +1,7 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.29/MicrosoftTeams.schema.json",
   "manifestVersion": "1.29",
-  "version": "0.2.3",
+  "version": "0.3.1",
   "id": "dfc936a2-aef5-4f05-834b-5f62f9d39f3c",
   "developer": {
     "name": "LISA",
@@ -14,8 +14,8 @@
     "full": "Lisa for Microsoft Copilot Cowork"
   },
   "description": {
-    "short": "Analyze requirements and classify solution complexity with Microsoft Learn.",
-    "full": "Turn requirements from a selected OneDrive project into a traceable evidence ledger and a scored classification of solution complexity and platform fit. Review the outputs before moving on to design."
+    "short": "Analyze requirements, classify solutions and diagram their architecture.",
+    "full": "Turn requirements from a selected OneDrive project into a traceable evidence ledger and a scored classification with Microsoft Learn. Generate editable business, engineering and sequence diagrams from the validated classification and review them offline."
   },
   "icons": {
     "color": "color.png",
@@ -28,6 +28,9 @@
     },
     {
       "folder": "./skills/lisa-complexity-classifier"
+    },
+    {
+      "folder": "./skills/lisa-solution-designer"
     }
   ],
   "agentConnectors": [
