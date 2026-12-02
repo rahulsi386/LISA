@@ -10,11 +10,10 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
 from dev.designer_renderer.bundle import build_renderer
-from designer_package import DESIGNER
+from designer_package import DESIGNER, SOURCE
 
 
 TOOLS = Path(__file__).resolve().parent
-SOURCE = TOOLS.parent / "source" / "solution-designer"
 SVG = "{http://www.w3.org/2000/svg}"
 
 

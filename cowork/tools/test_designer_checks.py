@@ -11,14 +11,13 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from designer_package import DESIGNER
+from designer_package import DESIGNER, SOURCE
 sys.path.insert(0, str(DESIGNER / "scripts"))
 from designer_checks import check_candidate
 from dev.designer_renderer.bundle import build_renderer
 
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parent / "source" / "solution-designer"
 SVG = "{http://www.w3.org/2000/svg}"
 
 

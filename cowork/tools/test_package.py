@@ -15,23 +15,11 @@ from pathlib import Path
 from jsonschema import ValidationError
 from PIL import Image
 
-from build import COWORK, HELPERS, OUTPUT, PROJECT, build, declared_skills, release_files, validate_companions
-from designer_package import DESIGNER, generated_files
-
-SOURCE = COWORK / "source"
+from build import HELPERS, OUTPUT, PROJECT, build, declared_skills, release_files, validate_companions
+from designer_package import DESIGNER, UPSTREAM_SKILLS, generated_files
 
 
 class LisaPackageTests(unittest.TestCase):
-    def test_tracked_reference_is_exact_upstream_skills_tree(self):
-        def tracked(folder):
-            output = subprocess.check_output(
-                ["git", "ls-files", "--stage", "-z", "--", "."], cwd=folder)
-            return set(output.rstrip(b"\0").split(b"\0")) if output else set()
-
-        upstream = tracked(COWORK.parent / "github-copilot" / "skills")
-        self.assertTrue(upstream)
-        self.assertEqual(upstream, tracked(SOURCE))
-
     def test_stray_or_missing_release_files_fail(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve() / "lisa"
@@ -172,7 +160,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
             run = json.loads(Path(prepared["run"]).read_bytes())
             inventory = json.loads(Path(prepared["manifest"]).read_bytes())
             # Only the test's model-authored input comes from the canonical fixture helper.
-            fixture = SOURCE / "requirement-analyzer" / "tests" / "test_requirement_analyzer.py"
+            fixture = UPSTREAM_SKILLS / "requirement-analyzer" / "tests" / "test_requirement_analyzer.py"
             ledger = runpy.run_path(str(fixture))["RequirementAnalyzerTests"].make_draft_ledger(run, inventory)
             scheduled = next(f for f in ledger["findings"] if f["kind"] == "Observed fact")
             scheduled.update(kind="Explicit requirement", status="Confirmed", confidence="Confirmed",
@@ -218,7 +206,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                            if row["status"] == "unavailable"}
             self.assertEqual({"azure-mcp", "ms-icm-mcp", "ms-eng-hub-mcp"}, unavailable)
             # Supply synthetic model-authored content, not live connector evidence.
-            fixture = SOURCE / "complexity-classifier" / "tests" / "test_complexity_classifier.py"
+            fixture = UPSTREAM_SKILLS / "complexity-classifier" / "tests" / "test_complexity_classifier.py"
             completed = runpy.run_path(str(fixture))["ComplexityClassifierTests"].model(model["run_id"])
             published_ledger = json.loads(next((project / "output" / "analysis").glob(
                 "requirement-analysis_*.md")).with_suffix(".json").read_bytes())

@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
-SOURCE = TOOLS.parent / "source/solution-designer"
+UPSTREAM_SKILLS = TOOLS.parent.parent / "github-copilot" / "skills"
+SOURCE = UPSTREAM_SKILLS / "solution-designer"
 CLASSIFIER = TOOLS.parent / "lisa/skills/lisa-complexity-classifier"
 DESIGNER = CLASSIFIER.with_name("lisa-solution-designer")
 

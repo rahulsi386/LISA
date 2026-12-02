@@ -41,10 +41,9 @@ Microsoft Learn: [Use projects in Copilot Cowork](https://learn.microsoft.com/co
 
 | Directory | Purpose |
 | --- | --- |
-| [`source/`](source/) | Exact copy of the tracked contents of [`github-copilot/skills/`](../github-copilot/skills/). Skill folders and shared files sit directly under `source/`; the rest of the GitHub Copilot distribution is not copied. Refresh this reference from upstream and make Cowork changes in `lisa/` instead. CI compares the tracked paths, Git file modes and contents. |
-| [`lisa/`](lisa/) | The editable Cowork plugin, laid out exactly as it appears when unzipped. Change the [manifest](lisa/manifest.json), entry points, workflows and companions here. Port upstream fixes deliberately; building the ZIP does not copy from `source/` or rewrite `lisa/`. |
+| [`lisa/`](lisa/) | The editable Cowork plugin, laid out exactly as it appears when unzipped. Change the [manifest](lisa/manifest.json), entry points, workflows and companions here. Building the ZIP does not rewrite `lisa/`. |
 | [`dist/`](dist/) | The uploadable release ZIP. Its root contains `manifest.json`, not an enclosing `lisa/` directory. |
-| [`tools/`](tools/) | Cowork 0.3 packaging, generated-companion maintenance and tests. These files are not included in the ZIP. |
+| [`tools/`](tools/) | Packaging, generated-companion maintenance and tests. Companion regeneration and test fixtures read directly from the canonical [`github-copilot/skills/`](../github-copilot/skills/) directory. Neither the tools nor that upstream tree are packaged. |
 
 Edit a skill under `lisa/skills/lisa-<name>/`. Keep each skill self-contained and keep shared helpers consistent across consumers. Do not put tests, build tools, caches or notes in `lisa/`. Adding a companion requires updating the builder's allowed paths; each skill is limited to 20 companions.
 
@@ -59,7 +58,7 @@ The builder validates the [Teams v1.29 manifest](https://developer.microsoft.com
 
 When changing the validator or upgrading Ajv, run `npm --prefix scripts/cowork ci` and `npm --prefix scripts/cowork run bundle` to regenerate the analyzer and classifier validators. Then run `python -B cowork/tools/designer_package.py` to refresh Designer's copy. Rebuild and commit `cowork/dist/lisa.zip` with the release changes.
 
-The repository's existing CI still invokes the two-skill builder under `scripts/cowork/`. That builder does not recognize Designer; use the `cowork/tools/` commands above for this distribution.
+The repository's existing CI still invokes the legacy `scripts/cowork/` suite, which expects a local source mirror and a two-skill package. Use the `cowork/tools/` commands above for this distribution.
 
 ## Pilot release checks
 
