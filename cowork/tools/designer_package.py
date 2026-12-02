@@ -28,13 +28,18 @@ from design_validation import validate_schema
 RESOURCES = Path(__file__).resolve().parents[1] / 'resources'
 MODEL_SCHEMA = 'design-model'
 REFERENCE_MANIFEST = RESOURCES / 'reference-manifest.json'
-ICON_MANIFEST = RESOURCES / 'icon-lock.json'
 def _schema_validate(value, schema, label):
     validate_schema(_json_load(RESOURCES / 'schemas.json')[schema], value, label, DesignerError)
 """
     lines = source.splitlines()
-    return (header + "\n\n" + "\n\n".join("\n".join(lines[n.lineno-1:n.end_lineno])
-                                          for n in [*chosen, *pure_model]) + "\n").encode()
+    # Omit the CLI-only artwork field at construction, before validating or writing the model.
+    skip = {i for n in pure_model for d in ast.walk(n) if isinstance(d, ast.Dict)
+            for k, v in zip(d.keys, d.values) if isinstance(k, ast.Constant) and k.value == "iconKey"
+            for i in range(k.lineno, v.end_lineno + 1)}
+    return (header + "\n\n" + "\n\n".join("\n".join(lines[i-1] for i in range(n.lineno, n.end_lineno + 1)
+                                                    if i not in skip) for n in [*chosen, *pure_model]
+                                          if getattr(n, "name", "") not in {"_product_identity", "_icon_for"})
+            + "\n").encode()
 
 
 def generated_files():
@@ -50,18 +55,18 @@ def generated_files():
         "scripts/source_artifacts.py": SOURCE / "scripts/source_artifacts.py",
         "resources/reference-manifest.json": SOURCE / "resources/reference-manifest.json",
         "notices/Inter-LICENSE.txt": SOURCE / "renderer/fonts/LICENSE.txt",
-        **{f"notices/{f}": SOURCE / "resources/icons/licenses" / f for f in
-           ("Microsoft-icon-license.pdf", "Fabric-icon-license.txt")},
     }
     def content(path):
-        return (path.read_bytes() if path.suffix == ".pdf"
-                else path.read_text(encoding="utf-8").encode())
+        return path.read_text(encoding="utf-8").encode()
 
+    schemas = {k: json.loads(p.read_bytes()) for k, p in schemas.items()}
+    component = schemas["design-model"]["properties"]["components"]["items"]
+    component["required"].remove("iconKey")
+    del component["properties"]["iconKey"]
     return {**{name: content(path) for name, path in files.items()},
             "scripts/designer_model.py": portable_model(),
             "scripts/design-renderer.cjs": build_renderer(SOURCE),
-            "resources/schemas.json": json.dumps({k: json.loads(p.read_bytes()) for k, p in schemas.items()},
-                                                 separators=(",", ":"), sort_keys=True).encode()}
+            "resources/schemas.json": json.dumps(schemas, separators=(",", ":"), sort_keys=True).encode()}
 
 
 if __name__ == "__main__":

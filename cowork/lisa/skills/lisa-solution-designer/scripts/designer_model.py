@@ -6,7 +6,6 @@ from design_validation import validate_schema
 RESOURCES = Path(__file__).resolve().parents[1] / 'resources'
 MODEL_SCHEMA = 'design-model'
 REFERENCE_MANIFEST = RESOURCES / 'reference-manifest.json'
-ICON_MANIFEST = RESOURCES / 'icon-lock.json'
 def _schema_validate(value, schema, label):
     validate_schema(_json_load(RESOURCES / 'schemas.json')[schema], value, label, DesignerError)
 
@@ -457,29 +456,6 @@ def _diagram_title(value: str) -> str:
     title = re.sub(r"^conversational\s+", "", value.strip(), flags=re.IGNORECASE)
     return (title.title() if title.islower() else title)[:80] or "Agentic Solution"
 
-def _product_identity(value: str) -> str:
-    # Exact aliases tolerate namespace separators, not arbitrary substring matches.
-    return re.sub(r"[\W_]+", "", value.casefold())
-
-def _icon_for(
-    name: str, kind: str, platform: str, product_service: str = ""
-) -> str:
-    manifest = _json_load(ICON_MANIFEST)
-    keys = {item["key"] for item in manifest["icons"]}
-    aliases: dict[str, str] = {}
-    for alias, key in manifest["aliases"].items():
-        normalized = _product_identity(alias)
-        if key not in keys or (normalized in aliases and aliases[normalized] != key):
-            raise DesignerError(f"Invalid or ambiguous product icon alias: {alias}")
-        aliases[normalized] = key
-    for identity in (product_service, name):
-        key = aliases.get(_product_identity(identity))
-        if key:
-            return key
-    if kind in {"actor", "human"}:
-        return "users"
-    return "generic-component"
-
 def _meaningful_summary(component: dict[str, Any]) -> bool:
     text = str(
         component.get("text")
@@ -706,12 +682,6 @@ def _build_design_model_from_topology(
             "buildOwner": owner,
             "pocScope": poc_scope,
             "productionStatus": production_status,
-            "iconKey": _icon_for(
-                item["name"],
-                category_kind[item["category"]],
-                platform,
-                product_service=item["product_service"],
-            ),
             "description": (
                 f"{item['role']} Runtime: {item['hosting_runtime']}. "
                 f"Boundary: {item['deployment_boundary']}."
@@ -990,7 +960,6 @@ def _build_legacy_design_model(
                 ),
                 "pocScope": poc_scope,
                 "productionStatus": production_status,
-                "iconKey": icon_key or _icon_for(name, kind, platform),
                 "description": description[:140],
             }
         if members:

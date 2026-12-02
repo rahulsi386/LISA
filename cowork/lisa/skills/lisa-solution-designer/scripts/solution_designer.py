@@ -10,13 +10,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import uuid
 from pathlib import Path
 
 import source_artifacts
 from designer_checks import check_candidate
-from designer_icons import resolve_icons
-from designer_model import DesignerError, ICON_MANIFEST, RESOURCES, _build_design_model, _schema_validate
+from designer_model import DesignerError, RESOURCES, _build_design_model, _schema_validate
 from lisa_path_resolver import LisaConfigError, resolve_lisa_config
 
 
@@ -94,25 +92,20 @@ def generate(config):
     slug = model["scenarioSlug"]
     roots = unlinked(paths.design)
     roots.mkdir(parents=True, exist_ok=True)
-    cache = unlinked(roots / "icon-cache")
-    resolved = resolve_icons((c["iconKey"] for c in model["components"]),
-                             json.loads(ICON_MANIFEST.read_bytes()), cache)
-    used = {c["iconKey"] for c in model["components"]}
-    artwork = [{k: v for k, v in i.items() if k != "file"} for i in resolved["icons"] if i["key"] in used]
     runtime = {p.name: sha(p.read_bytes()) for directory in (SCRIPTS, RESOURCES)
                for p in directory.iterdir() if p.is_file()}
     runtime["router"] = "mini_graph-1"
     runtime["node"] = subprocess.check_output(["node", "--version"], text=True).strip()
-    key = sha(dump([manifest, model, artwork, runtime, "B"]))
+    key = sha(dump([manifest, model, runtime, "B"]))
     names = {f"{p}_{slug}.{ext}" for p in ("BA", "SA", "SD") for ext in ("svg", "mmd")}
     names.update({f"Design_{slug}.drawio", "design-model.json", "source-report.json", "preview.html",
-                  "diagram-manifest.json", "validation-report.json", "candidate-report.json", "icon-report.json"})
+                  "diagram-manifest.json", "validation-report.json", "candidate-report.json"})
     parent = unlinked(roots / "candidates")
     parent.mkdir(exist_ok=True)
     target = unlinked(parent / key)
 
     def receipt(report, reused):
-        return {"profile": "B", "status": report["status"], "reused": reused, "artwork": artwork,
+        return {"profile": "B", "status": report["status"], "reused": reused,
                 "evidence": report["evidence"], "report": str(target / "designer-result.json"),
                 "review": str(target / "preview.html"), "artifacts": [str(target / n) for n in sorted(names)]}
 
@@ -120,71 +113,64 @@ def generate(config):
         return receipt(_validate_reuse(target, key, model, names), True)
     with tempfile.TemporaryDirectory(dir=parent, prefix="staging-") as work:
         staging = Path(work)
-        input_manifest = cache / f"resolved-{uuid.uuid4().hex}.json"
-        with input_manifest.open("xb") as handle:
-            handle.write(dump(resolved))
-        try:
-            models = staging / "sources"
-            models.mkdir()
-            (models / "design-model.json").write_bytes(dump(model))
-            source_artifacts.generate(models / "design-model.json", models)
-            profiles = ["Balanced", "Spacious", "Wide"]
-            if len(model["components"]) > 18:
-                profiles[:2] = ["Spacious", "Balanced"]
-            attempts = []
-            passing = []
-            for profile in profiles:
-                folder = staging / profile
-                shutil.copytree(models, folder)
-                proc = subprocess.run(["node", str(SCRIPTS / "design-renderer.cjs"),
-                                       str(folder / "design-model.json"), str(folder), str(input_manifest), profile],
-                                      env={**os.environ, "LISA_PYTHON": sys.executable},
-                                      capture_output=True, encoding="utf-8", errors="replace")
-                if proc.returncode:
-                    attempts.append({"profile": profile, "error": (proc.stderr or proc.stdout).strip()})
-                    continue
-                try:
-                    checks = check_candidate(folder, model)
-                    quality = json.loads((folder / "diagram-manifest.json").read_bytes())["layoutQuality"]
-                    score = quality["score"]
-                    if (quality["validation"] != "passed" or type(score) not in (int, float)
-                            or not math.isfinite(score)):
-                        raise ValueError("Invalid presentation quality or candidate score")
-                except ValueError as exc:
-                    attempts.append({"profile": profile, "error": str(exc)})
-                    continue
-                attempts.append({"profile": profile, "score": score})
-                passing.append((score, folder, checks))
-            if not passing:
-                raise DesignerError(f"No layout passed the Level B machine checks: {attempts}")
-            _, winner, checks = max(passing, key=lambda a: a[0])
-            (winner / "validation-report.json").write_bytes(dump(checks))
-            diagram_manifest = json.loads((winner / "diagram-manifest.json").read_bytes())
-            for field, prefix in (("businessArchitecture", "BA"), ("solutionArchitecture", "SA"),
-                                  ("sequenceDiagram", "SD")):
-                diagram_manifest[field] = f"{prefix}_{slug}.svg"
-            composition = json.loads((winner / f"composition-candidates-{winner.name}.json").read_bytes())
-            diagram_manifest["layoutQuality"]["candidateReport"] = "candidate-report.json"
-            (winner / "diagram-manifest.json").write_bytes(dump(diagram_manifest))
-            (winner / "candidate-report.json").write_bytes(dump({"selected": winner.name, "attempts": attempts,
-                                                                 "composition": composition}))
-            (winner / "icon-report.json").write_bytes(dump(artwork))
-            clean = staging / "result"
-            clean.mkdir()
-            for name in names:
-                shutil.copyfile(winner / name, clean / name)
-            check_candidate(clean, model)
-            source_artifacts.validate(clean / "design-model.json", clean)
-            report = {"cacheKey": key, "status": STATUS, "profile": "B",
-                      "classificationRun": manifest["runId"], "classificationSha256": input_hash,
-                      "artifacts": {n: sha((clean / n).read_bytes()) for n in sorted(names)},
-                      "evidence": EVIDENCE}
-            (clean / "designer-result.json").write_bytes(dump(report))
-            if json.loads((paths.classification / "classification-manifest.json").read_bytes()) != manifest:
-                raise DesignerError("The classifier manifest changed before design output was saved")
-            clean.rename(target)
-        finally:
-            input_manifest.unlink(missing_ok=True)
+        models = staging / "sources"
+        models.mkdir()
+        (models / "design-model.json").write_bytes(dump(model))
+        source_artifacts.generate(models / "design-model.json", models)
+        profiles = ["Balanced", "Spacious", "Wide"]
+        if len(model["components"]) > 18:
+            profiles[:2] = ["Spacious", "Balanced"]
+        attempts = []
+        passing = []
+        for profile in profiles:
+            folder = staging / profile
+            shutil.copytree(models, folder)
+            proc = subprocess.run(["node", str(SCRIPTS / "design-renderer.cjs"),
+                                   str(folder / "design-model.json"), str(folder), profile],
+                                  env={**os.environ, "LISA_PYTHON": sys.executable},
+                                  capture_output=True, encoding="utf-8", errors="replace")
+            if proc.returncode:
+                attempts.append({"profile": profile, "error": (proc.stderr or proc.stdout).strip()})
+                continue
+            try:
+                checks = check_candidate(folder, model)
+                quality = json.loads((folder / "diagram-manifest.json").read_bytes())["layoutQuality"]
+                score = quality["score"]
+                if (quality["validation"] != "passed" or type(score) not in (int, float)
+                        or not math.isfinite(score)):
+                    raise ValueError("Invalid presentation quality or candidate score")
+            except ValueError as exc:
+                attempts.append({"profile": profile, "error": str(exc)})
+                continue
+            attempts.append({"profile": profile, "score": score})
+            passing.append((score, folder, checks))
+        if not passing:
+            raise DesignerError(f"No layout passed the Level B machine checks: {attempts}")
+        _, winner, checks = max(passing, key=lambda a: a[0])
+        (winner / "validation-report.json").write_bytes(dump(checks))
+        diagram_manifest = json.loads((winner / "diagram-manifest.json").read_bytes())
+        for field, prefix in (("businessArchitecture", "BA"), ("solutionArchitecture", "SA"),
+                              ("sequenceDiagram", "SD")):
+            diagram_manifest[field] = f"{prefix}_{slug}.svg"
+        composition = json.loads((winner / f"composition-candidates-{winner.name}.json").read_bytes())
+        diagram_manifest["layoutQuality"]["candidateReport"] = "candidate-report.json"
+        (winner / "diagram-manifest.json").write_bytes(dump(diagram_manifest))
+        (winner / "candidate-report.json").write_bytes(dump({"selected": winner.name, "attempts": attempts,
+                                                             "composition": composition}))
+        clean = staging / "result"
+        clean.mkdir()
+        for name in names:
+            shutil.copyfile(winner / name, clean / name)
+        check_candidate(clean, model)
+        source_artifacts.validate(clean / "design-model.json", clean)
+        report = {"cacheKey": key, "status": STATUS, "profile": "B",
+                  "classificationRun": manifest["runId"], "classificationSha256": input_hash,
+                  "artifacts": {n: sha((clean / n).read_bytes()) for n in sorted(names)},
+                  "evidence": EVIDENCE}
+        (clean / "designer-result.json").write_bytes(dump(report))
+        if json.loads((paths.classification / "classification-manifest.json").read_bytes()) != manifest:
+            raise DesignerError("The classifier manifest changed before design output was saved")
+        clean.rename(target)
     return receipt(report, False)
 
 

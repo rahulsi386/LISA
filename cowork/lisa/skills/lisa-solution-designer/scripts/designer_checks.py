@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import itertools
 import json
 import math
 import re
-import struct
-import zlib
 from collections import Counter, defaultdict
 from html.parser import HTMLParser
 from pathlib import Path
@@ -146,59 +143,31 @@ def css(value, svg=False, ids=()):
             "Unsupported or external CSS resource")
     for match in re.finditer(r"\burl\s*\(\s*([^)]*?)\s*\)", value, re.I):
         target = match[1].strip("'\"")
-        require(svg and ((target.startswith("#") and target[1:] in ids) or
-                         re.fullmatch(r"data:font/(?:ttf|woff2?);base64,[A-Za-z0-9+/=]+", target)),
-                "Nonlocal or unresolved CSS/SVG resource")
+        require(svg and target.startswith("#") and target[1:] in ids, "Nonlocal or unresolved CSS/SVG resource")
 
 
-def safe_svg_resources(root, embedded=False):
+def safe_svg_resources(root):
     require(root.tag == SVG + "svg", "Expected an SVG document")
     ids = unique((e for e in root.iter() if "id" in e.attrib), lambda e: e.get("id"))
     for e in root.iter():
         tag = e.tag.removeprefix(SVG)
-        if not embedded:
-            require(tag in {"svg", "g", "title", "desc", "defs", "marker", "style", "path", "polygon",
-                            "polyline", "circle", "text", "tspan", "rect", "image", "line"},
-                    f"Unsupported diagram element: {tag}")
-        require(tag not in {"script", "foreignObject", "a", "animate", "animateColor", "animateMotion",
-                            "animateTransform", "set", "discard", "handler", "iframe", "audio", "video"},
-                f"Active or unsupported SVG element: {tag}")
+        require(tag in {"svg", "g", "title", "desc", "defs", "marker", "style", "path", "polygon",
+                        "polyline", "circle", "text", "tspan", "rect", "line"}, f"Unsupported diagram element: {tag}")
+        require(e.get("data-kind") != "generic-icon" and "data-icon-key" not in e.attrib,
+                "Icon placeholders are not part of a Cowork diagram")
         for attr, value in e.attrib.items():
             name = attr.rsplit("}", 1)[-1].lower()
             require(not name.startswith("on") and name != "base", "Active SVG attribute")
             if name in {"href", "src"}:
-                require((tag == "image" and not embedded and attr == "href" and value.startswith("data:image/")) or
-                        (value.startswith("#") and value[1:] in ids), "External or unresolved SVG reference")
+                require(value.startswith("#") and value[1:] in ids, "External or unresolved SVG reference")
             elif name == "style" or re.search(r"url\s*\(", value, re.I):
                 css(value, svg=True, ids=ids)
         if tag == "style":
             css(e.text or "", svg=True, ids=ids)
-            if not embedded:
-                # Geometry is in absolute user coordinates and inline presentation attributes.
-                rest = re.sub(r"@font-face\s*\{[^{}]*\}", "", e.text or "", flags=re.I)
-                rest = re.sub(r"text\s*\{\s*font-optical-sizing:none;\s*font-kerning:normal;\s*white-space:pre;?\s*\}",
-                              "", rest)
-                require(not rest.strip(), "Unsupported diagram stylesheet obscures geometry")
+            rest = re.sub(r"text\s*\{\s*font-optical-sizing:none;\s*font-kerning:normal;\s*white-space:pre;?\s*\}",
+                          "", e.text or "")
+            require(not rest.strip(), "Unsupported diagram stylesheet obscures geometry")
     return ids
-
-
-def embedded_image(element):
-    match = re.fullmatch(r"data:(image/(?:svg\+xml|png));base64,([A-Za-z0-9+/=]+)", element.get("href", ""))
-    require(match and len(match[2]) <= 16 * 1024**2, "Invalid embedded image data URI")
-    payload = base64.b64decode(match[2], validate=True)
-    if match[1] == "image/png":
-        require(len(payload) >= 33 and payload[:16] == b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" and
-                zlib.crc32(payload[12:29]) == int.from_bytes(payload[29:33], "big"), "Invalid embedded PNG header")
-        w, h = struct.unpack(">II", payload[16:24])
-    else:
-        art = xml(payload.decode("utf-8-sig"))
-        safe_svg_resources(art, embedded=True)
-        if "viewBox" in art.attrib:
-            _, _, w, h = canvas_for(art)
-        else:
-            w, h = (number(art.attrib[k].removesuffix("px")) for k in ("width", "height"))
-    require(0 < w <= 32768 and 0 < h <= 32768 and w * h <= 100_000_000, "Invalid embedded image dimensions")
-    return match[1], hashlib.sha256(payload).hexdigest()
 
 
 class Diagram:
@@ -209,7 +178,6 @@ class Diagram:
         self.canvas = canvas_for(self.root)
         self.groups = defaultdict(list)
         self.parents = {child: e for e in self.root.iter() for child in e}
-        self.images = {}
         self.styles = {}
         for e in self.root.iter():
             style = dict(self.styles.get(self.parents.get(e), {}))
@@ -229,15 +197,11 @@ class Diagram:
                         ("stroke-width" not in own or number(own["stroke-width"]) in {.7, 1, 1.2, 1.8, 2, 4}) and
                         ("font-size" not in own or number(own["font-size"]) in {11, 12, 13, 14, 18, 19, 23, 26}),
                         f"{path}: paint or typography outside review style tokens")
-                require("transform" not in own or e.get("data-kind") == "generic-icon",
-                        f"{path}: transformed diagram geometry")
+                require("transform" not in own, f"{path}: transformed diagram geometry")
                 require(not {"filter", "clip-path", "mask"} & own.keys(), f"{path}: unsupported diagram masking")
             if e.get("data-kind"):
                 require(not self.inside_tag(e, SVG + "defs"), "Non-painted definitions used as visible evidence")
                 self.groups[e.get("data-kind")].append(e)
-            if e.tag == SVG + "image":
-                require(all(v > 0 for v in numbers(e, "width", "height")), "Empty image viewport")
-                self.images[e] = embedded_image(e)
         legends = self.groups["legend"]
         require(len(legends) == 1 and self.words(legends[0]), f"{path}: missing visible legend")
         self.texts = {}
@@ -402,65 +366,12 @@ def business_view(d, model, quality):
     require(quality["cardCount"] == len(nodes) and quality["flowCount"] == len(flows), "Business quality counts differ")
 
 
-def icon_index(model, manifest):
-    # Only the shipped metadata is trusted; never read art, URLs or policy from the candidate to resolve a product.
-    packaged = Path(__file__).resolve().parents[1] / "resources" / "icon-lock.json"
-    lock = json.loads(packaged.read_bytes())
-    definitions = unique(lock["icons"], lambda r: r["key"])
-    normalize = lambda s: re.sub(r"[^a-z0-9]", "", s.casefold())
-    aliases = {normalize(k): v for k, v in lock["aliases"].items()}
-    icons = unique(manifest["icons"], lambda r: r["componentId"])
-    require(icons.keys() == {c["id"] for c in model["components"]}, "Icon manifest component coverage differs")
-    for c in model["components"]:
-        row = icons[c["id"]]
-        requested = c["iconKey"]
-        key = requested if requested in definitions else aliases.get(normalize(requested), "generic-component")
-        honest_generic = row["verified"] is False and row["key"] == "generic-component"
-        require(row["component"] == c["name"] and (row["key"] == key or honest_generic) and
-                row["requestedKey"] == requested,
-                f"Wrong product icon identity: {c['id']}")
-        entry = definitions[key]
-        if row["verified"] is True:
-            require(key != "generic-component" and row.get("sha256") == entry["sha256"] and
-                    row.get("mediaType") == entry["mediaType"] and row.get("displayName") == entry["displayName"],
-                    f"Icon is not the pinned product artwork: {key}")
-        else:
-            require(row["verified"] is False and row.get("reason") and not row.get("sha256") and not row.get("icon"),
-                    f"Unverified icon lacks an honest fallback: {key}")
-    return icons
-
-
-def card_icon(d, e, component, row, architecture):
+def card_identity(d, e, component, architecture):
     key = component["id"]
-    images = list(e.iter(SVG + "image"))
-    generic = [g for g in e.iter() if g.get("data-kind") == "generic-icon"]
-    if row["verified"]:
-        require(not generic and len(images) == 1 and d.visible(images[0]) and
-                d.images[images[0]] == (row["mediaType"], row["sha256"]) and
-                images[0].get("data-sha256") == row["sha256"] and images[0].get("data-icon-key") == row["key"],
-                f"Painted icon differs from verified identity: {key}")
-        require(Box.read(images[0], "").inside(Box.read(e)), f"Product image outside {key}")
-    else:
-        require(not images and len(generic) == 1 and generic[0].get("data-icon-key") == row["key"] and
-                generic[0].get("data-reason") == row["reason"] and d.visible(generic[0]) and
-                any(s.tag in {SVG + k for k in ("rect", "path", "circle", "polygon")} and
-                    (d.painted(s, "fill") or d.painted(s, "stroke")) for s in generic[0].iter()),
-                f"Unverified product needs disclosed neutral artwork: {key}")
-        pos = re.fullmatch(rf"translate\(({NUMBER})[ ,]+({NUMBER})\)\s*scale\(({NUMBER})\)",
-                           generic[0].get("transform", ""))
-        require(pos, f"Generic symbol lacks viewport placement: {key}")
-        x, y, scale = map(number, pos.groups())
-        require(scale > 0 and Box(x, y, 24 * scale, 24 * scale).inside(Box.read(e)),
-                f"Generic symbol is outside {key}")
-        if architecture:
-            d.contains_words(e, "Generic component")
     role = "card-title" if architecture else "participant-title"
     title = " ".join(d.words(t) for t in e.iter() if t.get("data-role") == role)
     require(compact(title) == compact(component["name"]), f"Wrong visible {role} for {key}")
-    if architecture:
-        d.contains_words(e, component.get("productService"))
-        if row["verified"]:
-            d.contains_words(e, row["displayName"])
+    d.contains_words(e, component.get("productService"))
 
 
 def label_checks(d, routes, cards, kind):
@@ -596,7 +507,7 @@ def numeric_quality(d, cards, routes, elements, model, quality):
     return computed
 
 
-def architecture_view(d, model, quality, icons):
+def architecture_view(d, model, quality):
     components = unique(model["components"], lambda c: c["id"])
     nodes, cards = d.boxes("node")
     require(nodes.keys() == components.keys() and nodes, "Architecture does not cover every component exactly once")
@@ -625,7 +536,7 @@ def architecture_view(d, model, quality, icons):
                 int(e.attrib["data-members-count"]) == len(members), f"Missing grouped member in {key}")
         for name, g in members.items():
             d.contains_words(g, name)
-        card_icon(d, e, c, icons[key], True)
+        card_identity(d, e, c, True)
         owner = {"agent-builder": "Agent builder", "external-team": "External team", "unassigned": "Owner TBD"}
         production = {"ready": "Production ready", "requires-hardening": "Needs hardening", "gap": "Production gap"}
         d.contains_words(e, c.get("roleDescription"), c.get("hostingRuntime"), production.get(c.get("productionStatus")),
@@ -684,7 +595,7 @@ def architecture_view(d, model, quality, icons):
     return metrics
 
 
-def sequence_view(d, model, quality, icons):
+def sequence_view(d, model, quality):
     expected = identified(model["sequence"], "sequence")
     components = {c["id"]: c for c in model["components"]}
     used = {edge[k] for edge in expected.values() for k in ("from", "to")}
@@ -697,7 +608,7 @@ def sequence_view(d, model, quality, icons):
             sorted(cards, key=lambda k: cards[k].x) == participants, "Sequence lifeline coverage or order differs")
     ranges = {}
     for key, header in lines.items():
-        card_icon(d, header, components[key], icons[key], False)
+        card_identity(d, header, components[key], False)
         line = header.find(SVG + "line[@data-kind='lifeline-line']")
         require(line is not None and d.painted(line, "stroke"), f"Missing painted lifeline: {key}")
         x1, x2, y1, y2 = numbers(line, "x1", "x2", "y1", "y2")
@@ -843,7 +754,7 @@ class Preview(HTMLParser):
                 self.content[self.stack[-1][2]].append(data.strip())
 
 
-def review(root, model, diagrams, icons):
+def review(root, model, diagrams):
     slug = model["scenarioSlug"]
     html = Preview()
     html.feed(text_file(root, "preview.html"))
@@ -888,11 +799,6 @@ def review(root, model, diagrams, icons):
                 f"Component {c['id']} missing from preview index")
     for edge in model["relationships"]:
         require(compact(edge["label"]) in reference, "Relationship missing from preview index")
-    disclosure = compact(" ".join(html.content["artwork-disclosure"]))
-    for row in icons.values():
-        if not row["verified"]:
-            require(all(compact(row[k]) in disclosure for k in ("displayName", "component", "reason")),
-                    "Preview lacks product artwork fallback disclosure")
     # Bind source downloads to their upstream report. Full semantic equivalence belongs to the source stage.
     drawio = xml(text_file(root, f"Design_{slug}.drawio"))
     require(drawio.tag == "mxfile" and [p.get("name") for p in drawio.findall("diagram")] ==
@@ -935,14 +841,10 @@ def check_candidate(root: Path, model: dict) -> dict:
             require(q.get("validation") == "passed" and q.get("issues") == [], "Failed or missing quality evidence")
         require(all(quality[k]["styleConformance"] == "passed" for k in ("business", "sequence")), "Failed style report")
         require(quality["dimensions"] == {"width": sa.canvas.w, "height": sa.canvas.h}, "Layout dimensions differ")
-        icons = icon_index(model, manifest)
         business_view(ba, model, quality["business"])
-        metrics = architecture_view(sa, model, quality, icons)
-        sequence_view(sd, model, quality["sequence"], icons)
-        for d in (sa, sd):
-            if any(not row["verified"] for row in icons.values()):
-                d.contains_words(d.groups["legend"][0], "Generic component")
-        preview = review(root, model, diagrams, icons)
+        metrics = architecture_view(sa, model, quality)
+        sequence_view(sd, model, quality["sequence"])
+        preview = review(root, model, diagrams)
         return {"validation": "passed", "scope": "static candidate only", "issues": [], "layoutMetrics": metrics,
                 "diagrams": {d.path: {"width": d.canvas.w, "height": d.canvas.h,
                                       "textBoxes": len(d.texts)} for d in diagrams},

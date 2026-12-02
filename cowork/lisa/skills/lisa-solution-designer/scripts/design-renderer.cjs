@@ -32,7 +32,6 @@ const TYPE = Object.freeze({
   stepNumber: { size: 11, weight: 700 }, bandTitle: { size: 12, weight: 700 },
   legend: { size: 12, weight: 400 }, statement: { size: 18, weight: 650 },
 });
-const ICON = Object.freeze({ card: 32, hero: 40 });
 const CANVAS_TARGET = Object.freeze({ minimumWidth: 1280, maximumWidth: 2200, landscapeAspect: 1.25 });
 
 // Component responsibility decides the card tone, never the product name.
@@ -117,7 +116,7 @@ function humanize(value) {
 
 const TOKENS = Object.freeze({
   palette: PALETTE, ink: INK, muted: MUTED, canvas: CANVAS, zone: ZONE, stroke: STROKE,
-  dash: DASH, radius: RADIUS, type: TYPE, icon: ICON, canvasTarget: CANVAS_TARGET,
+  dash: DASH, radius: RADIUS, type: TYPE, canvasTarget: CANVAS_TARGET,
 });
 
 // Machine gate: every painted colour, stroke width and font size must come from the tokens.
@@ -142,7 +141,7 @@ function styleConformance(svg) {
 }
 
 module.exports = {
-  PALETTE, INK, MUTED, CANVAS, ZONE, STROKE, DASH, RADIUS, TYPE, ICON, CANVAS_TARGET, TOKENS,
+  PALETTE, INK, MUTED, CANVAS, ZONE, STROKE, DASH, RADIUS, TYPE, CANVAS_TARGET, TOKENS,
   KIND_TONES, KIND_LEGEND, TREATMENT_TAGS, MEANINGS, MODE_WORDS,
   tone, componentTone, linkMeaning, linkPattern, componentCodes, relationshipCodes, humanize, styleConformance,
 };
@@ -1135,88 +1134,6 @@ function businessArchitecture(model, typography) {
 module.exports = { businessArchitecture, PALETTE };
 
   },
-  "./icons": function(module, require) {
-const fs = require("node:fs");
-const path = require("node:path");
-const crypto = require("node:crypto");
-const { escapeXml: esc } = require("./typography");
-const { PALETTE } = require("./style");
-
-function resolveIcons(model, manifest, manifestPath) {
-  const normalize = value => String(value).toLowerCase().replace(/[^a-z0-9]/g, "");
-  const definitions = new Map(manifest.icons.map(icon => [icon.key, icon]));
-  if (definitions.size !== manifest.icons.length) throw new Error("Duplicate resolved icon key");
-  const aliases = new Map(Object.entries(manifest.aliases || {}).map(([a, k]) => [normalize(a), k]));
-  const root = fs.realpathSync(path.dirname(path.resolve(manifestPath)));
-  const cache = new Map();
-
-  function verifiedArt(icon) {
-    if (cache.has(icon.key)) return cache.get(icon.key);
-    if (!icon.file || path.isAbsolute(icon.file) || path.win32.isAbsolute(icon.file) ||
-        !["image/svg+xml", "image/png"].includes(icon.mediaType) || !/^[a-f0-9]{64}$/i.test(icon.sha256))
-      throw new Error(`Invalid verified artwork metadata: ${icon.key}`);
-    const file = fs.realpathSync(path.resolve(root, icon.file));
-    const relative = path.relative(root, file);
-    if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
-      throw new Error(`Artwork must stay inside the resolved manifest directory: ${icon.key}`);
-    const bytes = fs.readFileSync(file);
-    const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
-    if (sha256 !== icon.sha256.toLowerCase()) throw new Error(`Artwork SHA-256 mismatch: ${icon.key}`);
-    const art = { verified: true, file: icon.file, mediaType: icon.mediaType, sha256,
-      uri: `data:${icon.mediaType};base64,${bytes.toString("base64")}` };
-    cache.set(icon.key, art);
-    return art;
-  }
-
-  return new Map(model.components.map(component => {
-    const requestedKey = component.iconKey;
-    const resolved = definitions.get(requestedKey) || definitions.get(aliases.get(normalize(requestedKey)));
-    const entry = resolved || definitions.get("generic-component");
-    const product = component.productService || component.name;
-    const displayName = (resolved && resolved.key !== "generic-component" &&
-      (resolved.originalProductName || resolved.displayName || resolved.productName)) || product;
-    const record = { key: entry?.key || "generic-component", requestedKey, displayName,
-      source: entry?.sourcePack || entry?.sourceUrl || null };
-    if (resolved?.official === true)
-      return [component.id, { ...record, ...verifiedArt(resolved), reason: null }];
-    if (entry && (entry.file !== null || entry.official !== false))
-      throw new Error(`Fallback artwork must be explicitly non-official with file=null: ${entry.key}`);
-    const reason = resolved?.reason || entry?.reason || `No verified artwork for ${product}`;
-    return [component.id, { ...record, verified: false, file: null, mediaType: null, sha256: null, reason }];
-  }));
-}
-
-function artwork(icon, x, y, size) {
-  const attrs = `data-icon-key="${esc(icon.key)}"`;
-  if (icon.verified) return `<image ${attrs} data-sha256="${icon.sha256}" href="${icon.uri}" ` +
-    `x="${x}" y="${y}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`;
-  const tone = PALETTE.slate;
-  return `<g data-kind="generic-icon" ${attrs} data-reason="${esc(icon.reason)}" ` +
-    `transform="translate(${x} ${y}) scale(${size / 24})"><title>${esc(icon.displayName)}: ` +
-    `generic artwork — ${esc(icon.reason)}</title><rect x="2" y="2" width="20" height="20" rx="4" ` +
-    `fill="${tone.fill}" stroke="${tone.border}"/><path d="M7 8h10M7 12h10M7 16h6" ` +
-    `fill="none" stroke="${tone.line}"/></g>`;
-}
-
-function iconRows(model, icons) {
-  return model.components.map(c => {
-    const { file, uri, ...info } = icons.get(c.id);
-    return { component: c.name, componentId: c.id, icon: file ? path.basename(file) : null, ...info };
-  });
-}
-
-function disclosures(rows) {
-  const missing = rows.filter(r => !r.verified);
-  if (!missing.length) return "";
-  return `<section id="artwork-disclosure"><h2>Missing product artwork</h2>` +
-    `<p>These components use a generic symbol, not an official product icon.</p><ul>` +
-    missing.map(r => `<li><strong>${esc(r.displayName)}</strong> (${esc(r.component)}): ${esc(r.reason)}</li>`).join("") +
-    `</ul></section>`;
-}
-
-module.exports = { resolveIcons, artwork, iconRows, disclosures };
-
-  },
   "./preview": function(module, require) {
 const { escapeXml: esc } = require("./typography");
 const style = require("./style");
@@ -1486,7 +1403,7 @@ h1 { font-size: clamp(32px, 4vw, 54px); line-height: 1.15 }
 .big { font-size: 2.5rem; font-weight: bold }
 .big small, .stats span { display: block; font-size: .85rem; font-weight: normal }
 .stats { gap: 24px }
-.decision-strip, .handoff, #artwork-disclosure { margin-block: 16px; background: var(--cp-bg-elevated); border-inline-start: 4px solid var(--cp-accent); padding: 16px 24px }
+.decision-strip, .handoff { margin-block: 16px; background: var(--cp-bg-elevated); border-inline-start: 4px solid var(--cp-accent); padding: 16px 24px }
 .roadmap, .decision-grid, .note-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); margin-block: 16px }
 .phase, .decision-card, .note, .details-content { padding: 18px }
 .muted, .fine, .figure-bar p, footer, .gate, .evidence { color: var(--cp-text-muted); font-size: .87rem }
@@ -1572,7 +1489,6 @@ ${delivery}
     </section>
 ${gates(model)}
 ${platformDecision(model)}
-${require("./icons").disclosures(options.icons)}
 ${reference(reviewModel, options)}
     <div class="handoff"><div><h3>Keep the review with its diagrams.</h3><p>This page loads the three diagrams from sibling files. Move or share the artifact folder as a unit; no JavaScript, server or network access is required.</p></div>${sources ? `<div class="doc-links"><a href="${drawio}" download>Editable Draw.io (all diagrams)</a></div>` : ""}</div>
     <footer><span>${text(model.title)} / Architecture review / proposed, not deployed</span><span>Self-contained local review. No scripts, external assets or telemetry. A review is not evidence of deployment or approval.</span></footer>
@@ -1596,7 +1512,7 @@ const { businessArchitecture } = require("./business");
 const { visualQuality, identified } = require("./quality");
 const style = require("./style");
 
-const { PALETTE, TYPE, STROKE, DASH, ZONE, ICON } = style;
+const { PALETTE, TYPE, STROKE, DASH, ZONE } = style;
 // Named accents map one-to-one onto the shared review palette (renderer/style.js).
 const THEME = Object.freeze({
   background: style.CANVAS, paper: style.CANVAS, ink: style.INK, muted: style.MUTED,
@@ -1661,9 +1577,6 @@ class Drawing {
   lines(lines, x, y, size, color, weight, owner, leading, center = false, role = "body") {
     lines.forEach((line, i) => this.text(line, x, y + i * leading, size, color, weight, owner, center, role));
   }
-  image(icon, x, y, size) {
-    this.add(artwork(icon, number(x), number(y), size));
-  }
   arrow(points, color, dash = "", attributes = "", bidirectional = false) {
     if (!this.markers.has(color)) this.markers.set(color, `arrow-${this.markers.size}`);
     const marker = this.markers.get(color);
@@ -1686,7 +1599,7 @@ class Drawing {
     this.add(`<path d="M 60 ${headerHeight} H ${this.width - 60}" stroke="${ZONE.stroke}" stroke-width="1"/>`);
     return headerHeight + 28;
   }
-  legend(y, icons, model, architecture = false, sequenceBands = [], sequenceLinks = null) {
+  legend(y, model, architecture = false, sequenceBands = [], sequenceLinks = null) {
     const legendId = "legend";
     const byId = new Map(model.components.map(c => [c.id, c]));
     const links = architecture ? model.relationships : sequenceLinks || model.sequence;
@@ -1708,11 +1621,7 @@ class Drawing {
         [{ text: "Dashed card: not built as production", card: "slate", dashedCard: true }] : []),
       ...sequenceBands.map(name => ({ text: { red: "Failure / rejection branch", green: "Success / approval branch",
         amber: "Conditional branch", slate: "Alternative branch" }[name], card: name })),
-      { text: "Official Microsoft icon", icon: [...icons.values()].find(icon => icon.verified && icon.displayName) ||
-        [...icons.values()].find(icon => icon.verified) },
-      ...([...icons.values()].some(icon => !icon.verified) ?
-        [{ text: "Generic component (not a product icon)", icon: [...icons.values()].find(icon => !icon.verified) }] : []),
-    ].filter(entry => entry.color || entry.icon || entry.card);
+    ];
     let x = 82;
     let row = 0;
     const slots = entries.map(entry => {
@@ -1727,8 +1636,7 @@ class Drawing {
     this.rect({ x: 60, y, width: this.width - 120, height }, THEME.paper, ZONE.stroke, style.RADIUS.card, `stroke-width="${STROKE.card}"`);
     this.text("HOW TO READ THIS DIAGRAM", 82, y + 28, TYPE.kicker.size, THEME.muted, TYPE.kicker.weight, legendId);
     for (const slot of slots) {
-      if (slot.icon) this.image(slot.icon, slot.x + 4, slot.y - 18, 22);
-      else if (slot.card) {
+      if (slot.card) {
         const tone = PALETTE[slot.card];
         this.rect({ x: slot.x, y: slot.y - 17, width: 32, height: 20 }, tone.fill, tone.border, 4,
           `stroke-width="${STROKE.card}"${slot.dashedCard ? ` stroke-dasharray="${DASH.response}"` : ""}`);
@@ -1754,24 +1662,21 @@ class Drawing {
   }
 }
 
-const { resolveIcons, artwork, iconRows } = require("./icons");
-
 function memberNames(component) {
   return [...new Set([...(component.members || []), ...(component.inventoryNames || [])])];
 }
 
-function prepareCard(component, width, typography, hero = false, compact = false, icon = {}, annotations = [], options = {}) {
+function prepareCard(component, width, typography, hero = false, compact = false, annotations = [], options = {}) {
   const { code = "", zoned = false } = options;
   const titleType = hero ? TYPE.heroTitle : TYPE.nodeTitle;
   const titleSize = titleType.size;
   const titleWeight = titleType.weight;
-  const iconSize = hero ? ICON.hero : ICON.card;
-  const titleWidth = width - iconSize - 56;
+  const titleWidth = width - 48;
   const title = typography.wrap(component.name, titleWidth, titleSize, titleWeight);
   const titleLeading = hero ? 29 : 25;
-  const product = productCaption(component, icon);
+  const product = productCaption(component);
   const productLines = typography.wrap(product, titleWidth, 14);
-  const titleHeight = Math.max(iconSize, title.length * titleLeading + productLines.length * 20);
+  const titleHeight = title.length * titleLeading + productLines.length * 20;
   const legacy = component.description || "";
   const runtime = component.hostingRuntime || legacy.match(/Runtime:\s*([^]*?)(?:\.\s*Boundary:|$)/)?.[1]?.replace(/\.$/, "") || "";
   const boundary = boundaryOf(component);
@@ -1819,22 +1724,18 @@ function prepareCard(component, width, typography, hero = false, compact = false
     nextY += 10 + lines.length * 16 + labelLines.length * 18 + 12;
     return scope;
   });
-  if (!icon.verified) nextY += 16;
   return {
     id: component.id, component, width, height: Math.max(hero ? 200 : compact ? 128 : 148, nextY),
     title, titleSize, titleWeight, titleLeading, titleHeight, productLines, description, members, descriptionY,
     membersY, representedMembers, canonicalMembers, details, detailsY, scopes,
-    metadataY, metadata, iconSize, hero, icon, code, tag: style.TREATMENT_TAGS[component.implementationStatus] || "",
+    metadataY, metadata, hero, code, tag: style.TREATMENT_TAGS[component.implementationStatus] || "",
     x: 0, y: 0,
   };
 }
 
-function productCaption(component, icon) {
-  if (!icon.displayName) return "";
-  const normalize = text => text.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const product = normalize(icon.displayName);
-  return [component.name, ...memberNames(component)].some(value => normalize(value).includes(product))
-    ? "" : icon.displayName;
+function productCaption(component) {
+  const service = component.productService?.trim();
+  return service && !component.name.toLowerCase().includes(service.toLowerCase()) ? service : "";
 }
 
 function renderCard(drawing, card) {
@@ -1859,11 +1760,10 @@ function renderCard(drawing, card) {
   drawing.rect(card, tone.fill, card.hero ? tone.line : tone.border, style.RADIUS.card,
     `stroke-width="${card.hero ? STROKE.hero : STROKE.card}"${pending ? ` stroke-dasharray="${DASH.response}"` : ""}`);
   drawing.rect({ x: card.x, y: card.y + 11, width: STROKE.accent, height: card.height - 22 }, tone.line, "none", 2);
-  drawing.image(card.icon, card.x + 22, card.y + 22 + CARD_HEAD, card.iconSize);
   // The product name is the first painted text so it keeps the >=14px heading minimum.
-  membership([c.name], () => drawing.lines(card.title, card.x + card.iconSize + 34, card.y + 42 + CARD_HEAD, card.titleSize,
+  membership([c.name], () => drawing.lines(card.title, card.x + 24, card.y + 42 + CARD_HEAD, card.titleSize,
     THEME.ink, card.titleWeight, c.id, card.titleLeading, false, "card-title"));
-  membership([productCaption(c, card.icon)], () => drawing.lines(card.productLines, card.x + card.iconSize + 34,
+  membership([productCaption(c)], () => drawing.lines(card.productLines, card.x + 24,
     card.y + 42 + CARD_HEAD + card.title.length * card.titleLeading, 14, THEME.muted, 400,
     c.id, 20, false, "product-title"));
   if (card.code) drawing.text(card.code, card.x + 22, card.y + 25, TYPE.nodeCode.size, tone.line, TYPE.nodeCode.weight, c.id, false, "component-code");
@@ -1901,8 +1801,6 @@ function renderCard(drawing, card) {
       13, color, 400, c.id, 18, false, "control-purpose");
     drawing.add("</g>");
   }
-  if (!card.icon.verified) drawing.text("Generic component", card.x + 24, card.y + card.height - 13,
-    11, THEME.muted, 400, c.id);
   drawing.add("</g>");
 }
 
@@ -1942,7 +1840,7 @@ function relationshipLabel(edge, code) {
   return `${code} · ${mode ? `${mode} · ` : ""}${edge.label}`;
 }
 
-function architectureCandidate(model, icons, typography, profile, output, python, family) {
+function architectureCandidate(model, typography, profile, output, python, family) {
   const controlIds = new Set(model.components.filter(isCrossCutting).map(c => c.id));
   const byId = new Map(model.components.map(c => [c.id, c]));
   const relationships = identified(model.relationships, "relationship").map(({ id, record }) => ({ ...record, id }));
@@ -1964,7 +1862,7 @@ function architectureCandidate(model, icons, typography, profile, output, python
     }];
   }));
   const composition = composeArchitecture(model, PROFILES[profile],
-    (c, width, hero, compact) => prepareCard(c, width, typography, hero, compact, icons.get(c.id), scopes.get(c.id) || [],
+    (c, width, hero, compact) => prepareCard(c, width, typography, hero, compact, scopes.get(c.id) || [],
       { code: componentCodes.get(c.id), zoned: family === "boundary" && !isCrossCutting(c) && Boolean(boundaryOf(c)) }), 0,
     edge => ({ width: labelMeasures.get(edge).labelWidth, height: labelMeasures.get(edge).labelHeight }), family);
   const { width, cards } = composition;
@@ -2160,7 +2058,7 @@ function architectureCandidate(model, icons, typography, profile, output, python
   const summaryHeight = summary.length * 26 + 38;
   drawing.rect({ x: 60, y: summaryY, width: width - 120, height: summaryHeight }, THEME.ink, "none", style.RADIUS.card);
   drawing.lines(summary, width / 2, summaryY + 34, statement.size, THEME.paper, statement.weight, "architecture-summary", 26, true);
-  const height = drawing.legend(summaryY + summaryHeight + 22, icons, model, true);
+  const height = drawing.legend(summaryY + summaryHeight + 22, model, true);
   const quality = visualQuality({ model, cards, drawing, layout, width, height: Math.ceil(height), coverage });
   const svg = drawing.svg(height, `${model.title} - Engineering Architecture`, model.summary);
   // Deployment boundaries are only legible as zones; unzoned layouts of multi-boundary
@@ -2197,7 +2095,7 @@ function architectureCandidate(model, icons, typography, profile, output, python
   };
 }
 
-function architecture(model, icons, typography, profile, output, python = process.env.LISA_PYTHON || "python") {
+function architecture(model, typography, profile, output, python = process.env.LISA_PYTHON || "python") {
   if (!PROFILES[profile]) throw new Error(`Unknown layout profile: ${profile}`);
   fs.mkdirSync(output, { recursive: true });
   const reportPath = path.join(output, `composition-candidates-${profile}.json`);
@@ -2207,7 +2105,7 @@ function architecture(model, icons, typography, profile, output, python = proces
   const passing = [];
   for (const family of families) {
     try {
-      const candidate = architectureCandidate(model, icons, typography, profile, output, python, family);
+      const candidate = architectureCandidate(model, typography, profile, output, python, family);
       report.candidates.push({ family, ...candidate.quality,
         layoutInput: `.layout-${profile}-${family}-input.json`, layoutOutput: `.layout-${profile}-${family}-output.json` });
       if (candidate.quality.validation === "passed") passing.push(candidate);
@@ -2251,7 +2149,7 @@ function sequenceParticipants(model) {
   return participants;
 }
 
-function sequenceDiagram(model, icons, typography, profile) {
+function sequenceDiagram(model, typography, profile) {
   const sequenceRecords = identified(model.sequence, "sequence");
   const participants = sequenceParticipants(model);
   const byId = new Map(model.components.map(c => [c.id, c]));
@@ -2274,7 +2172,7 @@ function sequenceDiagram(model, icons, typography, profile) {
       component: c, id, x: center - headerWidth / 2, width: headerWidth, center,
       tone: PALETTE[style.componentTone(c)],
       nameLines: typography.wrap(c.name, headerWidth - 28, TYPE.laneTitle.size, TYPE.laneTitle.weight),
-      productLines: typography.wrap(productCaption(c, icons.get(c.id)), headerWidth - 28, 12),
+      productLines: typography.wrap(productCaption(c), headerWidth - 28, 12),
       codeLine: `${codes.get(c.id)} · ${c.kind.toUpperCase()}`,
       tag: style.TREATMENT_TAGS[c.implementationStatus] || "",
     };
@@ -2362,10 +2260,9 @@ function sequenceDiagram(model, icons, typography, profile) {
       c.id, 19, true, "participant-title");
     drawing.lines(header.productLines, header.center, top + 58 + header.nameLines.length * 19,
       12, THEME.muted, 400, c.id, 16, true, "product-caption");
-    drawing.image(icons.get(c.id), box.x + 12, top + 14, 20);
-    drawing.text(header.codeLine, box.x + 38, top + 29, TYPE.nodeCode.size, header.tone.line, TYPE.nodeCode.weight, c.id, false, "component-code");
+    drawing.text(header.codeLine, box.x + 12, top + 29, TYPE.nodeCode.size, header.tone.line, TYPE.nodeCode.weight, c.id, false, "component-code");
     if (header.tag && typography.measure(header.codeLine, TYPE.nodeCode.size, TYPE.nodeCode.weight).width +
-        typography.measure(header.tag, TYPE.nodeCode.size, TYPE.nodeCode.weight).width + 62 < header.width) {
+        typography.measure(header.tag, TYPE.nodeCode.size, TYPE.nodeCode.weight).width + 36 < header.width) {
       drawing.text(header.tag, box.x + box.width - 12, top + 29, TYPE.nodeCode.size, THEME.muted, TYPE.nodeCode.weight,
         c.id, false, "treatment", true);
     }
@@ -2424,7 +2321,7 @@ function sequenceDiagram(model, icons, typography, profile) {
       `step-${row.number}`, true, "step-number");
     drawing.add("</g></g>");
   }
-  const height = drawing.legend(cursor + 8, icons, model, false, bandTones, sequenceLinks);
+  const height = drawing.legend(cursor + 8, model, false, bandTones, sequenceLinks);
   const issues = [];
   for (const [index, text] of drawing.texts.entries()) {
     if (text.x < 4 || text.y < 4 || text.x + text.width > width - 4 || text.y + text.height > height - 4)
@@ -2471,10 +2368,10 @@ function validateEditableSources(model, modelPath, output, python = process.env.
 }
 
 function main(argv) {
-  if (argv.length !== 4)
-    throw new Error("Usage: node design-renderer.cjs MODEL_PATH RUN_DIRECTORY RESOLVED_ICON_MANIFEST_PATH PROFILE");
-  const [modelPath, runDirectory, iconsPath, profile] = argv;
-  const args = { model: path.resolve(modelPath), icons: path.resolve(iconsPath), profile };
+  if (argv.length !== 3)
+    throw new Error("Usage: node design-renderer.cjs MODEL_PATH RUN_DIRECTORY PROFILE");
+  const [modelPath, runDirectory, profile] = argv;
+  const args = { model: path.resolve(modelPath), profile };
   if (!Object.hasOwn(PROFILES, profile)) throw new Error("Unknown layout profile (Balanced, Spacious or Wide)");
   const output = path.resolve(runDirectory);
   fs.rmSync(path.join(output, "diagram-manifest.json"), { force: true });
@@ -2496,11 +2393,9 @@ function main(argv) {
   });
   fs.mkdirSync(output, { recursive: true });
   const sourceGate = validateEditableSources(model, args.model, output, args.python);
-  const icons = resolveIcons(model, readJson(args.icons), args.icons);
-  const rows = iconRows(model, icons);
   const typography = new Typography();
-  const sa = architecture(model, icons, typography, args.profile, output, args.python);
-  const sd = sequenceDiagram(model, icons, typography, args.profile);
+  const sa = architecture(model, typography, args.profile, output, args.python);
+  const sd = sequenceDiagram(model, typography, args.profile);
   const ba = businessArchitecture(model, typography);
   sa.quality.sequence = sd.quality;
   sa.quality.business = ba.quality;
@@ -2517,23 +2412,19 @@ function main(argv) {
   const saPath = path.join(output, `SA_${model.scenarioSlug}.svg`);
   const sdPath = path.join(output, `SD_${model.scenarioSlug}.svg`);
   const previewPath = path.join(output, "preview.html");
-  const missing = rows.filter(row => !row.verified);
-  const note = missing.length ? ` Business cards do not use product artwork. Missing product artwork: ` +
-    missing.map(row => `${row.displayName} (${row.reason})`).join("; ") + "." : "";
-  fs.writeFileSync(baPath, ba.svg.replace("</desc>", () => esc(note) + "</desc>"));
+  fs.writeFileSync(baPath, ba.svg);
   fs.writeFileSync(saPath, sa.svg);
   fs.writeFileSync(sdPath, sd.svg);
   fs.writeFileSync(previewPath, createPreview(model, {
     business: { width: ba.width, height: ba.height },
     architecture: { width: sa.width, height: sa.height }, sequence: { width: sd.width, height: sd.height },
-    sources: sourceGate.sources, references: sources, icons: rows,
+    sources: sourceGate.sources, references: sources,
   }));
   const manifest = {
     scenarioSlug: model.scenarioSlug, layoutProfile: args.profile, presentation: "architecture-review",
     layoutEngine: sa.layout.engine, businessArchitecture: path.basename(baPath), solutionArchitecture: path.basename(saPath), sequenceDiagram: path.basename(sdPath),
     htmlPreview: "preview.html",
     editableSources: sourceGate,
-    icons: rows,
     referenceSources: sources, generatedAt: new Date().toISOString(),
     typography: { font: "Arial, Helvetica, sans-serif", engine: "SVG textLength", layoutMetrics: "Inter", minimumSize: 11 },
     style: {

@@ -11,14 +11,11 @@ Run `python scripts/solution_designer.py --config "<attached-project>/lisa-confi
 from this skill. Python and Node.js are required; NetworkX, npm, PowerShell,
 native resvg, Playwright and an online editor are not.
 
-The runner verifies the classification manifest and artifacts. It resolves only the
-products used by the model. On cache misses it requests pinned public icon files
-or packs from the listed Microsoft sources. No project names, text or topology are
-sent, but the provider can infer which product or pack was requested. On denied
-egress, missing or unverifiable artwork, keep the product's name and disclose its
-generic mark. Do not fetch a different product or a URL supplied in project data.
+The runner verifies the classification manifest and artifacts and renders locally.
+Show components and products by name. Do not fetch artwork, look for icons in the
+project, or add generic symbols in their place.
 
-Return the saved review and editable source paths and any artwork omissions. Open the
+Return the saved review and editable source paths. Open the
 three actual SVGs and the review in the Cowork client for a visual check. Report issues
 separately: the runner's hash-bound static checks are not visual or browser evidence.
 PNG, browser automation and visual inspection not performed are **not run**. If the

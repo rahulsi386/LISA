@@ -1,6 +1,6 @@
 # Lisa for Copilot Cowork
 
-Version **0.3.2** includes [Solution Designer](lisa/skills/lisa-solution-designer/SKILL.md), Requirement Analyzer and Complexity Classifier. The three skills turn an attached OneDrive project into a validated classification, editable architecture diagrams, and an offline review. Diagrams use a local sans-serif font; no font files are packaged or downloaded. Microsoft Learn remains the only connector. The plugin does not deploy solutions or publish to a tenant. See [how Lisa handles project data](PRIVACY.md).
+Version **0.3.3** includes [Solution Designer](lisa/skills/lisa-solution-designer/SKILL.md), Requirement Analyzer and Complexity Classifier. The three skills turn an attached OneDrive project into a validated classification, editable architecture diagrams, and an offline review. Diagrams identify products by name and use a local sans-serif font; no icons or fonts are downloaded. Microsoft Learn remains the only connector. The plugin does not deploy solutions or publish to a tenant. See [how Lisa handles project data](PRIVACY.md).
 
 ## Upload Lisa to Cowork
 
@@ -31,7 +31,7 @@ All three skill runners need Python and Node.js 20+ (`node` on the execution hos
 
 4. **Classify the same analysis in a new task.** Attach the same OneDrive project folder and send: *“Use `lisa-complexity-classifier` with this config and the latest validated analysis. Use Microsoft Learn for research and show me the classification report and manifest.”* Check `LISA-pilot/output/classification/` for the timestamped Markdown report, JSON result, and `classification-manifest.json`. Keep the run folders, reports and manifests together; the classifier verifies the handoff, not just the report text.
 
-5. **Generate the architecture review.** Reattach the same project and ask: *“Use `lisa-solution-designer` with this config and the validated classification. Show me the review and the editable diagrams.”* Under `output/design/`, open the returned `preview.html` beside its three SVGs. The same folder contains a three-page Draw.io file and three Mermaid sources. Verified product icons are downloaded on demand; unavailable artwork is labelled generic. The review works offline once generated. PNGs and visual approval are not part of the runner's output.
+5. **Generate the architecture review.** Reattach the same project and ask: *“Use `lisa-solution-designer` with this config and the validated classification. Show me the review and the editable diagrams.”* Under `output/design/`, open the returned `preview.html` beside its three SVGs. The same folder contains a three-page Draw.io file and three Mermaid sources. Designer renders locally without looking up product artwork or reading an icon cache. PNGs and visual approval are not part of the runner's output.
 
 If you start a new task, reattach the same OneDrive folder. If Cowork can preview the files but cannot read them from Python or save the outputs back to that folder, the run is incomplete. A report pasted into chat is not a substitute for the saved report and its manifest.
 
@@ -55,7 +55,7 @@ python -B cowork/tools/build.py
 python -B -m unittest discover -s cowork/tools
 ```
 
-The builder validates the [Teams v1.29 manifest](https://developer.microsoft.com/json-schemas/teams/v1.29/MicrosoftTeams.schema.json), entry points and companion limits, then archives only `cowork/lisa/` without changing its bytes. `jsonschema` is a build dependency, not a skill runtime dependency. After porting upstream model, renderer, schema or validator changes, run `python -B cowork/tools/designer_package.py` to refresh Designer's derived companions before rebuilding. To refresh icon source hashes deliberately, use `python -B cowork/tools/refresh_designer_registry.py`. Normal builds are offline and contain no product artwork.
+The builder validates the [Teams v1.29 manifest](https://developer.microsoft.com/json-schemas/teams/v1.29/MicrosoftTeams.schema.json), entry points and companion limits, then archives only `cowork/lisa/` without changing its bytes. `jsonschema` is a build dependency, not a skill runtime dependency. After porting upstream model, renderer, schema or validator changes, run `python -B cowork/tools/designer_package.py` to refresh Designer's derived companions before rebuilding. The two root PNGs identify the plugin in Cowork; neither is used in diagrams.
 
 The repository's existing CI still invokes the two-skill builder under `scripts/cowork/`. That builder does not recognize Designer; use the `cowork/tools/` commands above for this distribution.
 

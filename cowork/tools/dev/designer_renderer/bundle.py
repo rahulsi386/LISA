@@ -2,7 +2,7 @@
 
 Write build_renderer(source) to scripts/design-renderer.cjs. It needs sibling
 layout_engine.py and source_artifacts.py. No runtime font file is required.
-Invoke: node design-renderer.cjs MODEL_PATH RUN_DIRECTORY RESOLVED_ICON_MANIFEST_PATH PROFILE
+Invoke: node design-renderer.cjs MODEL_PATH RUN_DIRECTORY PROFILE
 (Balanced, Spacious or Wide). LISA_PYTHON names the Python interpreter, default
 python. The run directory must already contain the matching validated Draw.io,
 Mermaid and source-report.json. A successful CLI prints an artifact-path JSON
@@ -83,11 +83,43 @@ def _preview(source: Path) -> str:
     js = _replace(js, '<a href="${file}.png" download>PNG</a>', '')
     js = _replace(js, 'src="${file}.png"', 'src="${file}.svg"')
     js = _replace(js, '${message.order ?? index + 1}', '${text(message.order ?? index + 1)}')
-    js = _replace(js, '${reference(reviewModel, options)}',
-                  '${require("./icons").disclosures(options.icons)}\n${reference(reviewModel, options)}')
     # Keep upstream's restrictive, script-free CSP and native HTML/CSS controls.
     js = _replace(js, 'content="light"', 'content="light dark"')
     return _span(js, "  <style>\n", "  </style>", "  <style>\n" + _read(HERE / "review.css") + "\n")
+
+
+def _text_only_cards(js):
+    js = _span(js, "  image(icon,", "  arrow(points,", "")
+    js = _span(js, '      { text: "Official Microsoft icon"', "    let x = 82;", "    ];\n")
+    js = _span(js, "      if (slot.icon)", "        const tone = PALETTE[slot.card]", "      if (slot.card) {\n")
+    js = _span(js, "function resolveIcons(", "function memberNames(", "")
+    js = _span(js, "  const iconSize =", "  const title = typography.wrap", "  const titleWidth = width - 48;\n")
+    js = _span(js, "  const titleHeight = Math.max(iconSize,", "  const legacy =",
+               "  const titleHeight = title.length * titleLeading + productLines.length * 20;\n")
+    js = _replace(js, "  if (!icon.verified) nextY += 16;\n", "")
+    js = _span(js, "function productCaption(", "function renderCard(", """\
+function productCaption(component) {
+  const service = component.productService?.trim();
+  return service && !component.name.toLowerCase().includes(service.toLowerCase()) ? service : "";
+}
+
+""")
+    js = _span(js, "  drawing.image(card.icon,", "  // The product name", "")
+    js = _replace(js, '  if (!card.icon.verified) drawing.text("Generic component", card.x + 24, card.y + card.height - 13,\n'
+                  '    11, THEME.muted, 400, c.id);\n', "")
+    js = _span(js, "    drawing.image(icons.get(c.id)", "    drawing.text(header.codeLine,", "")
+    js = _replace(js, "box.x + 38, top + 29", "box.x + 12, top + 29")
+    js = _replace(js, "+ 62 < header.width", "+ 36 < header.width")
+    js = _replace(js, "  const icons = resolveIcons(model, readJson(args.icons), args.icons);\n", "")
+    js = _span(js, "    icons: model.components.map(c => ({", "    referenceSources:", "")
+    return (js.replace("card.x + card.iconSize + 34", "card.x + 24")
+            .replace(", icon = {}, annotations", ", annotations")
+            .replace("metadata, iconSize, hero, icon, code", "metadata, hero, code")
+            .replace("productCaption(component, icon)", "productCaption(component)")
+            .replace("productCaption(c, card.icon)", "productCaption(c)")
+            .replace("productCaption(c, icons.get(c.id))", "productCaption(c)")
+            .replace("compact, icons.get(c.id), scopes", "compact, scopes")
+            .replace(", icons, ", ", ").replace("ZONE, ICON }", "ZONE }"))
 
 
 def _generator(source: Path) -> str:
@@ -98,18 +130,15 @@ def _generator(source: Path) -> str:
                         ("data-implementation-mode", "row.message.implementationMode"),
                         ("data-id", "region.id"), ("data-id", "id"), ("data-owner", "item.id")):
         js = _replace(js, f'{attr}="${{{value}}}"', f'{attr}="${{esc({value})}}"')
-    js = _span(js, "function resolveIcons(", "function memberNames(",
-               'const { resolveIcons, artwork, iconRows } = require("./icons");\n\n')
-    js = _span(js, '    this.add(`<image href="${icon.uri}"', '  arrow(points,',
-               '    this.add(artwork(icon, number(x), number(y), size));\n  }\n')
+    js = _text_only_cards(js)
     for helper in ("layout_engine.py", "source_artifacts.py"):
         js = _replace(js, f'path.join(__dirname, "..", "scripts", "{helper}")',
                       f'path.join(__dirname, "{helper}")')
     js = _span(js, "  const args = {};", "  const model = readJson(args.model);", """\
-  if (argv.length !== 4)
-    throw new Error("Usage: node design-renderer.cjs MODEL_PATH RUN_DIRECTORY RESOLVED_ICON_MANIFEST_PATH PROFILE");
-  const [modelPath, runDirectory, iconsPath, profile] = argv;
-  const args = { model: path.resolve(modelPath), icons: path.resolve(iconsPath), profile };
+  if (argv.length !== 3)
+    throw new Error("Usage: node design-renderer.cjs MODEL_PATH RUN_DIRECTORY PROFILE");
+  const [modelPath, runDirectory, profile] = argv;
+  const args = { model: path.resolve(modelPath), profile };
   if (!Object.hasOwn(PROFILES, profile)) throw new Error("Unknown layout profile (Balanced, Spacious or Wide)");
   const output = path.resolve(runDirectory);
   fs.rmSync(path.join(output, "diagram-manifest.json"), { force: true });
@@ -126,21 +155,9 @@ def _generator(source: Path) -> str:
 """)
     js = _replace(js, 'return { validation: "not-present", sources: false };',
                   'throw new Error("Missing required editable sources in the candidate run directory");')
-    js = _replace(js, '  const typography = new Typography();',
-                  '  const rows = iconRows(model, icons);\n  const typography = new Typography();')
-    # BA describes business responsibilities, so it does not draw any product artwork.
-    js = _replace(js, 'fs.writeFileSync(baPath, ba.svg);', '''\
-const missing = rows.filter(row => !row.verified);
-  const note = missing.length ? ` Business cards do not use product artwork. Missing product artwork: ` +
-    missing.map(row => `${row.displayName} (${row.reason})`).join("; ") + "." : "";
-  fs.writeFileSync(baPath, ba.svg.replace("</desc>", () => esc(note) + "</desc>"));''')
-    js = _replace(js, 'sources: sourceGate.sources, references: sources,',
-                  'sources: sourceGate.sources, references: sources, icons: rows,')
     for key, path in (("businessArchitecture", "baPath"), ("solutionArchitecture", "saPath"),
                       ("sequenceDiagram", "sdPath")):
         js = _replace(js, f"{key}: {path},", f"{key}: path.basename({path}),")
-    js = _span(js, "    icons: model.components.map(c => ({", "    referenceSources:",
-               "    icons: rows,\n")
     js = _system_text(js, "number")
     js = _replace(js, 'textMeasurement: "resvg / bundled Inter"', 'textMeasurement: "reference advances / SVG textLength"')
     js = _replace(js, 'font: "Inter", measured: true',
@@ -152,8 +169,10 @@ def build_renderer(source: Path) -> bytes:
     """Return one deterministic CommonJS companion; never read sibling installed skills."""
     renderer = source / "renderer"
     modules = {name: _read(renderer / f"{name}.js") for name in ("style", "composition", "quality")}
+    modules["style"] = (modules["style"].replace("icon: ICON, ", "").replace(" TYPE, ICON, ", " TYPE, ")
+                        .replace("const ICON = Object.freeze({ card: 32, hero: 40 });\n", ""))
     modules.update(typography=_typography(source), business=_business(source),
-                   icons=_read(HERE / "icons.js"), preview=_preview(source), generate=_generator(source))
+                   preview=_preview(source), generate=_generator(source))
     bundle = ['"use strict";\nconst modules = {\n']
     for name, body in modules.items():
         bundle.append(f'  "./{name}": function(module, require) {{\n{body}\n  }},\n')

@@ -264,8 +264,8 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 import runpy, sys
 from pathlib import Path
 def deny(event, args):
-    if event == 'urllib.Request':
-        raise OSError('Pilot egress is disabled')
+    if event in {'urllib.Request', 'socket.connect', 'socket.getaddrinfo'}:
+        raise AssertionError('Designer attempted network access: ' + event)
 sys.addaudithook(deny)
 sys.argv = sys.argv[1:]
 sys.path.insert(0, str(Path(sys.argv[0]).parent))
@@ -279,10 +279,14 @@ runpy.run_path(sys.argv[0], run_name='__main__')
             return json.loads(proc.stderr if expected else proc.stdout)
         result = design()
         self.assertEqual("B", result["profile"])
-        self.assertTrue(all(not i["official"] and i["reason"] for i in result["artwork"]))
+        self.assertNotIn("artwork", result)
+        self.assertFalse((config.parent / "output" / "design" / "icon-cache").exists())
         self.assertEqual("not run", result["evidence"]["browserInspection"])
         self.assertTrue(Path(result["review"]).is_file())
         folder = Path(result["review"]).parent
+        self.assertFalse((folder / "icon-report.json").exists())
+        self.assertTrue(all("iconKey" not in c for c in json.loads(
+            (folder / "design-model.json").read_bytes())["components"]))
         diagram = json.loads((folder / "diagram-manifest.json").read_bytes())
         for name in (diagram["businessArchitecture"], diagram["solutionArchitecture"],
                      diagram["sequenceDiagram"], diagram["layoutQuality"]["candidateReport"]):
