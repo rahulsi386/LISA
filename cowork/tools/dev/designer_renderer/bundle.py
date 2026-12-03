@@ -81,7 +81,13 @@ def _system_text(js, rounding):
 def _preview(source: Path) -> str:
     js = _read(source / "renderer" / "preview.js")
     js = _replace(js, '<a href="${file}.png" download>PNG</a>', '')
-    js = _replace(js, 'src="${file}.png"', 'src="${file}.svg"')
+    js = _replace(js, 'src="${file}.png"',
+                  'src="data:image/svg+xml;base64,${Buffer.from(options[diagram.id].svg, "utf8").toString("base64")}"')
+    js = _replace(js, "Keep the review with its diagrams.", "Viewing and downloads")
+    js = _replace(js, "This page loads the three diagrams from sibling files. Move or share the artifact folder "
+                  "as a unit; no JavaScript, server or network access is required.",
+                  "All three diagrams are embedded in this page. To use the Open SVG, Mermaid and Draw.io links, "
+                  "download the whole folder and keep the files together.")
     js = _replace(js, '${message.order ?? index + 1}', '${text(message.order ?? index + 1)}')
     # Keep upstream's restrictive, script-free CSP and native HTML/CSS controls.
     js = _replace(js, 'content="light"', 'content="light dark"')
@@ -155,6 +161,9 @@ def _generator(source: Path) -> str:
 """)
     js = _replace(js, 'return { validation: "not-present", sources: false };',
                   'throw new Error("Missing required editable sources in the candidate run directory");')
+    for diagram in ("ba", "sa", "sd"):
+        js = _replace(js, f"width: {diagram}.width, height: {diagram}.height }}",
+                      f"width: {diagram}.width, height: {diagram}.height, svg: {diagram}.svg }}")
     for key, path in (("businessArchitecture", "baPath"), ("solutionArchitecture", "saPath"),
                       ("sequenceDiagram", "sdPath")):
         js = _replace(js, f"{key}: {path},", f"{key}: path.basename({path}),")

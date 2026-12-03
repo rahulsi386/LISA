@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import itertools
 import json
@@ -769,6 +770,7 @@ def review(root, model, diagrams):
         directives[name] = set(values)
     require(directives.get("default-src") == {"'none'"} and directives.get("script-src", {"'none'"}) == {"'none'"} and
             directives.get("img-src", set()) <= {"'self'", "file:", "data:"} and
+            "data:" in directives.get("img-src", set()) and
             directives.get("img-src", set()) & {"'self'", "file:"} and
             "'unsafe-inline'" in directives.get("style-src", set()) <= {"'unsafe-inline'", "'self'"} and
             all(values == {"'none'"} for name, values in directives.items() if name not in
@@ -780,7 +782,14 @@ def review(root, model, diagrams):
     for figure, d in zip(ids, diagrams):
         svg, mmd, png = d.path, d.path[:-3] + "mmd", d.path[:-3] + "png"
         image = html.images[figure]
-        require(image.get("src", "").removeprefix("./") == svg, f"Preview does not display {svg}")
+        prefix = "data:image/svg+xml;base64,"
+        src = image.get("src", "")
+        require(src.startswith(prefix), f"Preview must embed {svg} as an SVG data URI")
+        try:
+            embedded = base64.b64decode(src[len(prefix):], validate=True)
+        except ValueError as exc:
+            raise ValueError(f"Invalid base64 for embedded {svg}") from exc
+        require(embedded == (root / svg).read_bytes(), f"Embedded diagram does not match {svg}")
         if "width" in image or "height" in image:
             require((number(image["width"]), number(image["height"])) == (d.canvas.w, d.canvas.h),
                     f"Preview dimensions differ for {svg}")

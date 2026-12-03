@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 from pathlib import Path
@@ -94,14 +95,16 @@ class RendererTests(unittest.TestCase):
         self.assertNotIn("artwork-disclosure", page.read_text(encoding="utf-8"))
         tags = Page(page).tags
         self.assertFalse(any(t == "script" for t, _ in tags))
-        images = [a["src"] for t, a in tags if t == "img"]
-        self.assertEqual(images, [f"{p}_{self.slug}.svg" for p in ("BA", "SA", "SD")])
-        for tag, attrs in tags:
-            if tag == "img":
-                view_box = ET.parse(self.run / attrs["src"]).getroot().get("viewBox").split()
-                self.assertEqual([attrs["width"], attrs["height"]], view_box[2:])
+        svg_names = [f"{p}_{self.slug}.svg" for p in ("BA", "SA", "SD")]
+        images = [a for t, a in tags if t == "img"]
+        for attrs, name in zip(images, svg_names, strict=True):
+            mime, payload = attrs["src"].split(",", 1)
+            self.assertEqual(mime, "data:image/svg+xml;base64")
+            svg = (self.run / name).read_bytes()
+            self.assertEqual(base64.b64decode(payload, validate=True), svg)
+            self.assertEqual([attrs["width"], attrs["height"]], ET.fromstring(svg).get("viewBox").split()[2:])
         links = [a["href"] for t, a in tags if t == "a" and not a["href"].startswith("#")]
-        self.assertEqual(set(links), set(images + [f"{p}_{self.slug}.mmd" for p in ("BA", "SA", "SD")] +
+        self.assertEqual(set(links), set(svg_names + [f"{p}_{self.slug}.mmd" for p in ("BA", "SA", "SD")] +
                                              [f"Design_{self.slug}.drawio"]))
         self.assertTrue(all((self.run / link).is_file() for link in links))
         self.assertFalse(list(self.run.glob("*.png")))

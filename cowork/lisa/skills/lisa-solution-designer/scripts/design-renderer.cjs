@@ -1189,7 +1189,7 @@ function figure(model, diagram, options, sources) {
             <input class="native-size" type="checkbox" id="${diagram.id}-native">
             <label class="native-label" for="${diagram.id}-native">Actual size (scroll to explore)</label>
             <div class="diagram-stage" tabindex="0" role="region" aria-label="${diagram.title} image" aria-describedby="${diagram.id}-caption">
-              <img src="${file}.svg" alt="${text(model.title)} - ${diagram.title}"${dimensionsFor(options, diagram.id)} loading="eager" decoding="sync">
+              <img src="data:image/svg+xml;base64,${Buffer.from(options[diagram.id].svg, "utf8").toString("base64")}" alt="${text(model.title)} - ${diagram.title}"${dimensionsFor(options, diagram.id)} loading="eager" decoding="sync">
             </div>
           </figure>`;
 }
@@ -1490,7 +1490,7 @@ ${delivery}
 ${gates(model)}
 ${platformDecision(model)}
 ${reference(reviewModel, options)}
-    <div class="handoff"><div><h3>Keep the review with its diagrams.</h3><p>This page loads the three diagrams from sibling files. Move or share the artifact folder as a unit; no JavaScript, server or network access is required.</p></div>${sources ? `<div class="doc-links"><a href="${drawio}" download>Editable Draw.io (all diagrams)</a></div>` : ""}</div>
+    <div class="handoff"><div><h3>Viewing and downloads</h3><p>All three diagrams are embedded in this page. To use the Open SVG, Mermaid and Draw.io links, download the whole folder and keep the files together.</p></div>${sources ? `<div class="doc-links"><a href="${drawio}" download>Editable Draw.io (all diagrams)</a></div>` : ""}</div>
     <footer><span>${text(model.title)} / Architecture review / proposed, not deployed</span><span>Self-contained local review. No scripts, external assets or telemetry. A review is not evidence of deployment or approval.</span></footer>
   </main>
 </body>
@@ -2416,8 +2416,8 @@ function main(argv) {
   fs.writeFileSync(saPath, sa.svg);
   fs.writeFileSync(sdPath, sd.svg);
   fs.writeFileSync(previewPath, createPreview(model, {
-    business: { width: ba.width, height: ba.height },
-    architecture: { width: sa.width, height: sa.height }, sequence: { width: sd.width, height: sd.height },
+    business: { width: ba.width, height: ba.height, svg: ba.svg },
+    architecture: { width: sa.width, height: sa.height, svg: sa.svg }, sequence: { width: sd.width, height: sd.height, svg: sd.svg },
     sources: sourceGate.sources, references: sources,
   }));
   const manifest = {

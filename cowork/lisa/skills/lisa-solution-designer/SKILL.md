@@ -15,8 +15,10 @@ The runner verifies the classification manifest and artifacts and renders locall
 Show components and products by name. Do not fetch artwork, look for icons in the
 project, or add generic symbols in their place.
 
-Return the saved review and editable source paths. Open the
-three actual SVGs and the review in the Cowork client for a visual check. Report issues
+Return the saved `preview.html` and editable source paths. The review embeds all
+three diagrams and can be opened on its own from OneDrive or downloaded and opened
+in a browser. The Open SVG, Mermaid and Draw.io links require the rest of the
+output folder. Open the standalone review and inspect all three views. Report issues
 separately: the runner's hash-bound static checks are not visual or browser evidence.
 PNG, browser automation and visual inspection not performed are **not run**. If the
 outputs cannot be reopened from the reattached OneDrive project, report the handoff

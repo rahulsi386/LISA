@@ -1,5 +1,6 @@
 """Mutation tests for the independent Level B gate, using an actual offline candidate."""
 
+import base64
 import copy
 import json
 import os
@@ -118,8 +119,15 @@ class CandidateChecks(unittest.TestCase):
 
     def test_each_of_three_figures_needs_its_own_svg_and_editable_source(self):
         slug = self.model["scenarioSlug"]
-        self.mutate("preview.html", lambda h: h.replace(f'src="BA_{slug}.svg"', f'src="SA_{slug}.svg"'),
-                    "does not display")
+        def image_src(prefix):
+            encoded = base64.b64encode((self.candidate / f"{prefix}_{slug}.svg").read_bytes()).decode("ascii")
+            return f'src="data:image/svg+xml;base64,{encoded}"'
+        original = image_src("BA")
+        for replacement, error in ((image_src("SA"), "Embedded diagram does not match BA_"),
+                                   (f'src="BA_{slug}.svg"', "Preview must embed BA_"),
+                                   ('src="data:image/svg+xml;base64,!"', "Invalid base64 for embedded BA_")):
+            with self.subTest(error=error):
+                self.mutate("preview.html", lambda h: h.replace(original, replacement), error)
         self.mutate("preview.html", lambda h: h.replace(f'href="SD_{slug}.mmd"', f'href="BA_{slug}.mmd"'),
                     "editable source link")
         self.mutate(f"BA_{slug}.mmd", lambda s: s + "\n%% stale downloaded source\n", "Editable source digest")
