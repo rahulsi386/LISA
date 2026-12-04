@@ -1,0 +1,3 @@
+lisa/**/*.pdf binary
+tools/**/*.wasm binary
+dist/*.zip binary
