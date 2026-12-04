@@ -52,13 +52,14 @@ From the **repository root**, install the build/test dependencies (`python -m pi
 ```sh
 python -B cowork/tools/build.py
 python -B -m unittest discover -s cowork/tools
+python -B -m unittest discover -s scripts/cowork -p test_classifier.py
 ```
 
 The builder validates the [Teams v1.29 manifest](https://developer.microsoft.com/json-schemas/teams/v1.29/MicrosoftTeams.schema.json), entry points and companion limits, then archives only `cowork/lisa/` without changing its bytes. `jsonschema` is a build dependency, not a skill runtime dependency. After porting upstream model, renderer, schema or validator changes, run `python -B cowork/tools/designer_package.py` to refresh Designer's derived companions before rebuilding. The two root PNGs identify the plugin in Cowork; neither is used in diagrams.
 
 When changing the validator or upgrading Ajv, run `npm --prefix scripts/cowork ci` and `npm --prefix scripts/cowork run bundle` to regenerate the analyzer and classifier validators. Then run `python -B cowork/tools/designer_package.py` to refresh Designer's copy. Rebuild and commit `cowork/dist/lisa.zip` with the release changes.
 
-The repository's existing CI still invokes the legacy `scripts/cowork/` suite, which expects a local source mirror and a two-skill package. Use the `cowork/tools/` commands above for this distribution.
+The **Plugin Checks** CI job runs both test commands above: `cowork/tools` verifies the release ZIP and packaged skills, and `test_classifier.py` checks the classifier's connector behavior and handoff to Designer.
 
 ## Pilot release checks
 

@@ -37,8 +37,10 @@ jobs:
         run: npm --prefix github-copilot/skills/solution-designer/renderer ci
       - name: Run plugin checks
         run: ./scripts/Test-LisaRepository.ps1 -Suite Plugin
-      - name: Check Cowork mirror, release ZIP and packaged skills
-        run: python -B -m unittest discover -s scripts/cowork
+      - name: Check Cowork release ZIP and packaged skills
+        run: python -B -m unittest discover -s cowork/tools
+      - name: Check Cowork classifier connectors and design handoff
+        run: python -B -m unittest discover -s scripts/cowork -p test_classifier.py
 
   gepa:
     name: GEPA Checks
