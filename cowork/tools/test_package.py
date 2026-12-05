@@ -20,6 +20,47 @@ from designer_package import DESIGNER, UPSTREAM_SKILLS, generated_files
 
 
 class LisaPackageTests(unittest.TestCase):
+    def assert_release_matches(self, rebuilt, released, project):
+        names = sorted(p.relative_to(project).as_posix() for p in project.rglob("*") if p.is_file())
+        self.assertEqual(rebuilt.namelist(), names, "Unexpected entries in rebuilt ZIP")
+        self.assertEqual(released.namelist(), names, "Rebuild dist/lisa.zip: release entries differ")
+        for name in names:
+            data = released.read(name)
+            self.assertEqual(released.getinfo(name).compress_type, zipfile.ZIP_DEFLATED, name)
+            self.assertEqual(rebuilt.getinfo(name).compress_type, zipfile.ZIP_DEFLATED, name)
+            self.assertTrue(data == (project / name).read_bytes(), f"Release payload differs: {name}")
+            self.assertTrue(data == rebuilt.read(name), f"Rebuilt payload differs: {name}")
+
+    def test_release_freshness_compares_payloads_not_deflate_encoding(self):
+        name, data = "example.txt", b"packaged skill\n" * 2048
+
+        def pack(entries, level):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=level) as z:
+                for path, content in entries:
+                    z.writestr(path, content)
+            return zipfile.ZipFile(buf)
+
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            (project / name).write_bytes(data)
+            entries = [(name, data)]
+            with pack(entries, 1) as rebuilt, pack(entries, 9) as released:
+                self.assertNotEqual(rebuilt.getinfo(name).compress_size, released.getinfo(name).compress_size)
+                self.assert_release_matches(rebuilt, released, project)
+                for changed, error in (([(name, data + b"!")], "Release payload differs"),
+                                       ([], "release entries differ"),
+                                       (entries + [("extra.txt", b"extra")], "release entries differ")):
+                    with pack(changed, 9) as stale, self.assertRaisesRegex(AssertionError, error):
+                        self.assert_release_matches(rebuilt, stale, project)
+
+    def test_repeat_build_is_byte_identical(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = build(root / "first.zip")
+            second = build(root / "second.zip")
+            self.assertTrue(first.read_bytes() == second.read_bytes(), "Local ZIP builds are not reproducible")
+
     def test_stray_or_missing_release_files_fail(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve() / "lisa"
@@ -98,12 +139,7 @@ class LisaPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with zipfile.ZipFile(build(root / "lisa.zip")) as archive, zipfile.ZipFile(OUTPUT) as released:
-                self.assertEqual(archive.namelist(), released.namelist(), "Rebuild dist/lisa.zip")
-                payload = {p.relative_to(PROJECT).as_posix() for p in PROJECT.rglob("*") if p.is_file()}
-                self.assertEqual(payload, set(released.namelist()))
-                for path in released.namelist():
-                    self.assertEqual((PROJECT / path).read_bytes(), released.read(path), path)
-                    self.assertEqual(archive.read(path), released.read(path), path)
+                self.assert_release_matches(archive, released, PROJECT)
                 for helper in HELPERS:
                     self.assertEqual(archive.read(f"skills/lisa-requirement-analyzer/scripts/{helper}"),
                                      archive.read(f"skills/lisa-complexity-classifier/scripts/{helper}"), helper)
@@ -112,7 +148,6 @@ class LisaPackageTests(unittest.TestCase):
                                  {"lisa-requirement-analyzer", "lisa-complexity-classifier", "lisa-solution-designer"})
                 designer_paths = [p for p in archive.namelist() if p.startswith("skills/lisa-solution-designer/")]
                 self.assertFalse(any(p.endswith((".png", ".svg", ".zip")) for p in designer_paths))
-                self.assertEqual((root / "lisa.zip").read_bytes(), OUTPUT.read_bytes(), "Rebuild dist/lisa.zip")
                 connector, = manifest["agentConnectors"]
                 self.assertEqual(connector["id"], "ms-learn-mcp")
                 self.assertEqual(connector["toolSource"]["remoteMcpServer"], {

@@ -59,7 +59,9 @@ The builder validates the [Teams v1.29 manifest](https://developer.microsoft.com
 
 When changing the validator or upgrading Ajv, run `npm --prefix scripts/cowork ci` and `npm --prefix scripts/cowork run bundle` to regenerate the analyzer and classifier validators. Then run `python -B cowork/tools/designer_package.py` to refresh Designer's copy. Rebuild and commit `cowork/dist/lisa.zip` with the release changes.
 
-The **Plugin Checks** CI job runs both test commands above: `cowork/tools` verifies the release ZIP and packaged skills, and `test_classifier.py` checks the classifier's connector behavior and handoff to Designer.
+Release freshness means that the committed ZIP and a fresh build contain exactly the same ordered paths and uncompressed bytes as `cowork/lisa/`, with DEFLATE compression. Different compressors can encode those bytes differently. A separate test requires two builds with the same toolchain to produce byte-identical ZIPs.
+
+Before committing a plugin change, run the full **Plugin Checks** job locally. On Windows, use Python 3.13 and Node.js 22 as in CI, with `github-copilot/requirements.txt` and the renderer's locked npm dependencies installed. Run `./scripts/Test-LisaRepository.ps1 -Suite Plugin`, then both `unittest` commands above. The first Cowork suite checks the release and the packaged handoff; the second retains the classifier's connector and design-handoff coverage.
 
 ## Pilot release checks
 
