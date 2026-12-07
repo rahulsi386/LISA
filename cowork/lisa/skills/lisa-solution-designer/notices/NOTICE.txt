@@ -1,0 +1,4 @@
+Layout measurements are derived from Inter (SIL Open Font License; see
+Inter-LICENSE.txt). Diagrams use the viewer's sans-serif font. No font files
+are shipped or downloaded.
+The bundled Ajv validator retains its embedded dependency notices.
